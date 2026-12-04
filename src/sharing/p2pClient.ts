@@ -152,11 +152,19 @@ class LibraryP2PClient {
     await ensureDirectory(root);
     // Treat every filename received from a peer as untrusted input. The transfer
     // engine writes to these paths, so reject separators, traversal and odd names.
+    const offeredNames = new Set<string>();
+    let offeredBytes = 0;
     for (const file of files) {
-      if (!file.name || file.name.length > 180 || file.name === '.' || file.name === '..' ||
+      if (!file.fileId || !file.name || file.name.length > 180 || file.name === '.' || file.name === '..' ||
           !/^[a-z0-9][a-z0-9._-]*$/i.test(file.name) || file.name.includes('..') ||
-          !Number.isSafeInteger(file.size) || file.size < 0 || file.size > 512 * 1024 * 1024) {
-        throw new Error('The peer offered an unsafe filename or unsupported file size.');
+          offeredNames.has(file.name) || !Number.isSafeInteger(file.size) || file.size < 0 ||
+          file.size > 512 * 1024 * 1024) {
+        throw new Error('The peer offered an unsafe filename, duplicate file or unsupported file size.');
+      }
+      offeredNames.add(file.name);
+      offeredBytes += file.size;
+      if (offeredBytes > 1024 * 1024 * 1024) {
+        throw new Error('This transfer exceeds the 1 GB safety limit. Share fewer or smaller media files.');
       }
     }
     const result = await client.downloadFiles(files.map(file => ({

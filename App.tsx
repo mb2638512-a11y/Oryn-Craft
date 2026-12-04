@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, AppState, FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as Network from 'expo-network';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
@@ -87,7 +88,7 @@ export default function App(){
     }else if(event.state==='downloaded'||event.state==='peer-downloaded'||event.state==='download-failed'||event.state==='peer-download-failed'){
      setTransferProgress(null);
     }
-    if(event.state==='peer-connected'){setPeerConnected(true);setP2pStatus('Peer connected · ready to share');}
+    if(event.state==='peer-connected'){setPeerConnected(true);setP2pStatus('Peer connected · ready to share');void autoSyncSubscribedPeers();}
     else if(event.state==='peer-disconnected'||event.state==='peer-session-ended'){setPeerConnected(false);setP2pStatus('Peer disconnected');}
     else if(event.state==='joined'){setP2pStatus('Joining peer network…');}
     else if(event.state==='connection-type'){setP2pStatus(event.connectionType==='relay'?'Connected through relay':'Connected directly');}
@@ -134,7 +135,7 @@ export default function App(){
       return;
      }
      const handled=await handleIncomingStreamWireMessage(db,localDeviceId,peerKey,event,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
-     if(handled){await refresh();setP2pStatus('Stream event committed or acknowledgement received');}
+     if(handled){await refresh();setP2pStatus('Stream event committed or acknowledgement received');if(incoming?.kind==='sync-envelope')void syncLibraryWithTrustedPeer(db,localDeviceId,String(peerKey===null?'':(await db.getFirstAsync<{remote_device_id:string}>('SELECT remote_device_id FROM stream_peer_bindings WHERE peer_public_key=?',peerKey.toLowerCase()))?.remote_device_id||''),peerKey,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload)).catch(()=>{});}
     })().catch(error=>{setP2pStatus(error instanceof Error?error.message:'Stream message could not be processed.');});
    }else if(event.type==='error'){
     setP2pStatus('Connection error · '+event.message);
@@ -465,7 +466,29 @@ async function applyImport(skipDuplicates:boolean){
   }finally{setTransferBusy(false)}
 }const templates=[{name:'Role + goal',body:'Act as a {{role}}. Your goal is to {{goal}}. Ask clarifying questions when necessary.'},{name:'Step-by-step plan',body:'Create a practical step-by-step plan for {{task}}. Include milestones, dependencies, risks, and a definition of done.'},{name:'Improve this prompt',body:'Improve the following prompt for clarity, precision, and reliable output. Preserve its intent and explain the key improvements:\n\n{{prompt}}'}];
  function insertTemplate(t:{name:string;body:string}){setEditing(null);setTitle(t.name);setBody(t.body);setCat('AI');setTags('template');setAttachments([]);setDraftMediaUris([]);setCollectionName('');setTab('library');setEditor(true)}
- async async function syncStreamLabWithDevice(lab:StreamLab,device:any){
+ async async function autoSyncSubscribedPeers(){
+  if(!db)return;
+  try{
+   let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
+   if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
+   const active=streamMemberships.filter(item=>item.status==='active');
+   for(const member of active){
+    try{
+     const result=await syncLibraryWithTrustedPeer(db,localDeviceId,member.remoteDeviceId,member.peerPublicKey,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
+     if(result.sentEvents)setStreamSyncStatus('Auto-synced '+result.sentEvents+' events with '+member.labName);
+    }catch{}
+   }
+  }catch{}
+ }
+ useEffect(()=>{
+  if(!db)return;
+  const retry=()=>{if(AppState.currentState==='active')void autoSyncSubscribedPeers();};
+  const appSub=AppState.addEventListener('change',state=>{if(state==='active')retry();});
+  const networkSub=Network.addNetworkStateListener(state=>{if(state.isConnected)retry();});
+  const interval=setInterval(retry,60_000);
+  return()=>{appSub.remove();networkSub.remove();clearInterval(interval);};
+ },[db,streamMemberships]);
+ async function syncStreamLabWithDevice(lab:StreamLab,device:any){
   if(!db){Alert.alert('Please wait','Local library is still loading.');return;}
   if(device.blocked){Alert.alert('Device blocked','Unblock this trusted device before syncing.');return;}
   setP2pBusy(true);setStreamSyncStatus('Authenticating trusted phone…');

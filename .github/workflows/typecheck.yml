@@ -1,4 +1,4 @@
-name: Typecheck
+name: CI
 on:
   push:
     branches: [main]
@@ -13,4 +13,6 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - run: npx --yes expo-doctor
       - run: npm run typecheck
+      - run: npx expo export --platform android

@@ -10,7 +10,6 @@
     "android": {
       "package": "com.adnan.promptlibrary",
       "versionCode": 4,
-      "edgeToEdgeEnabled": true,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#080A12"

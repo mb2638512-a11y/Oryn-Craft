@@ -498,6 +498,10 @@ async function applyImport(skipDuplicates:boolean){
    let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
    if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
    const peerKey=String(device.remoteDevicePubkey||'').toLowerCase();
+   const membership=streamMemberships.find(item=>item.labId===lab.id&&item.peerPublicKey===peerKey&&item.status==='active');
+   if(!membership?.topic)throw new Error('This phone is not subscribed to this Stream Lab yet.');
+   await libraryP2P.connectWithCode(membership.topic);
+   await libraryP2P.waitForPeerConnected(peerKey);
    const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
    setStreamSyncStatus('Sending pending changes to '+(device.displayName||'trusted phone')+'…');
    const result=await syncLibraryWithTrustedPeer(db,localDeviceId,remoteDeviceId,peerKey,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));

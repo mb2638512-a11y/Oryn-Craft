@@ -16,6 +16,7 @@ import { libraryP2P, type RendererTransferEvent } from './src/sharing/p2pClient'
 import { appendStreamJournalEvent, ensureStreamJournalSchema } from './src/sharing/streamJournal';
 import { exchangeStreamIdentity, handleIncomingStreamWireMessage } from './src/sharing/streamWire';
 import { syncLibraryWithTrustedPeer } from './src/sharing/streamSyncService';
+import { acceptIncomingStreamInvite, listStreamLabMemberships, saveOutgoingStreamInvite, updateStreamInviteResponse, type StreamLabMembership } from './src/sharing/streamMemberships';
 import { createStreamLab, deleteStreamLab, ensureStreamLabsSchema, listStreamLabs, updateStreamLab, type StreamLab } from './src/sharing/streamLabs';
 import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';
 import type { SharePermission, ShareScope, SharedLibraryManifest, SharedPromptRecord } from './src/sharing/types';
@@ -51,7 +52,7 @@ export default function App(){
  const [sharedCategoryFilter,setSharedCategoryFilter]=useState('All'),[sharedCollectionFilter,setSharedCollectionFilter]=useState('All'),[sharedIncludeMedia,setSharedIncludeMedia]=useState(true),[sharedIncludeHistory,setSharedIncludeHistory]=useState(true),[sharedPromptPreview,setSharedPromptPreview]=useState<SharedPromptRecord|null>(null);
  const [syncConflictMode,setSyncConflictMode]=useState<'newer-wins'|'keep-local'|'remote-wins'|'add-only'>('newer-wins');
  const [syncIncludeFavorites,setSyncIncludeFavorites]=useState(true),[syncIncludeUsage,setSyncIncludeUsage]=useState(true),[syncIncludeCategories,setSyncIncludeCategories]=useState(true),[syncIncludeCollections,setSyncIncludeCollections]=useState(true);
-  const [streamLabs,setStreamLabs]=useState<StreamLab[]>([]),[streamLabName,setStreamLabName]=useState(''),[streamLabDescription,setStreamLabDescription]=useState(''),[editingStreamLabId,setEditingStreamLabId]=useState<string|null>(null),[streamSyncStatus,setStreamSyncStatus]=useState('Waiting for a trusted phone connection');
+  const [streamLabs,setStreamLabs]=useState<StreamLab[]>([]),[streamLabName,setStreamLabName]=useState(''),[streamLabDescription,setStreamLabDescription]=useState(''),[editingStreamLabId,setEditingStreamLabId]=useState<string|null>(null),[streamSyncStatus,setStreamSyncStatus]=useState('Waiting for a trusted phone connection'),[streamMemberships,setStreamMemberships]=useState<StreamLabMembership[]>([]);
  const categories=useMemo(()=>[...defaultCategories,...customCategories.filter(x=>!defaultCategories.includes(x))],[customCategories]);
  const getAttachments=(p?:Prompt|null):Attachment[]=>{try{return p?.attachments?JSON.parse(p.attachments):[]}catch{return[]}};
  const variableNames=useMemo(()=>usePrompt?Array.from(new Set(Array.from(usePrompt.body.matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1]))):[],[usePrompt]);
@@ -60,7 +61,7 @@ export default function App(){
 
  useEffect(()=>{let alive=true;(async()=>{try{
   const d=await SQLite.openDatabaseAsync('adnan-prompts.db');
-  await d.execAsync(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS prompts(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,category TEXT NOT NULL DEFAULT 'AI',favorite INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,tags TEXT NOT NULL DEFAULT ''); CREATE TABLE IF NOT EXISTS custom_categories(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS prompt_versions(id INTEGER PRIMARY KEY AUTOINCREMENT,prompt_id INTEGER NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS prompt_tombstones(origin_device TEXT NOT NULL,origin_prompt_id INTEGER NOT NULL,deleted_at TEXT NOT NULL,PRIMARY KEY(origin_device,origin_prompt_id));`);   await ensureStreamJournalSchema(d); await ensureStreamLabsSchema(d);
+  await d.execAsync(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS prompts(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,category TEXT NOT NULL DEFAULT 'AI',favorite INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,tags TEXT NOT NULL DEFAULT ''); CREATE TABLE IF NOT EXISTS custom_categories(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS prompt_versions(id INTEGER PRIMARY KEY AUTOINCREMENT,prompt_id INTEGER NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS prompt_tombstones(origin_device TEXT NOT NULL,origin_prompt_id INTEGER NOT NULL,deleted_at TEXT NOT NULL,PRIMARY KEY(origin_device,origin_prompt_id));`);   await ensureStreamJournalSchema(d); await ensureStreamLabsSchema(d); await listStreamLabMemberships(d).then(setStreamMemberships);
   const cols=await d.getAllAsync<{name:string}>('PRAGMA table_info(prompts)');
   if(!cols.some(x=>x.name==='tags')) await d.execAsync("ALTER TABLE prompts ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
   if(!cols.some(x=>x.name==='attachments')) await d.execAsync("ALTER TABLE prompts ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'");
@@ -115,6 +116,23 @@ export default function App(){
      if(!trusted.some(peer=>peer.remoteDevicePubkey.toLowerCase()===peerKey.toLowerCase()&&!peer.blocked))throw new Error('Stream message rejected: sender is not a trusted paired device.');
      let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
      if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
+     let incoming:any=null;try{incoming=JSON.parse(event.payload)}catch{}
+     if(incoming?.kind==='stream-invite'){
+      const lab=incoming.lab,ownerDeviceId=String(incoming.ownerDeviceId||''),requestId=String(incoming.requestId||'');
+      if(!lab||typeof lab.id!=='string'||typeof lab.name!=='string'||typeof lab.description!=='string'||!ownerDeviceId||!requestId)throw new Error('Stream invitation is malformed.');
+      Alert.alert('Stream Lab invitation',`Subscribe to “${lab.name}” from a trusted phone?\\n\\n${lab.description}`,[
+       {text:'Decline',style:'cancel',onPress:()=>libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:false,deviceId:localDeviceId})).catch(()=>{})},
+       {text:'Accept subscription',onPress:async()=>{try{await acceptIncomingStreamInvite(db,lab,ownerDeviceId,localDeviceId,peerKey);await libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:true,deviceId:localDeviceId}));setStreamMemberships(await listStreamLabMemberships(db));setP2pStatus('Stream Lab subscription active');}catch(error){setP2pStatus(error instanceof Error?error.message:'Could not accept Stream Lab invitation.');}}}
+      ]);
+      return;
+     }
+     if(incoming?.kind==='stream-invite-response'){
+      if(typeof incoming.labId!=='string'||typeof incoming.deviceId!=='string'||typeof incoming.accepted!=='boolean')throw new Error('Stream invitation response is malformed.');
+      await updateStreamInviteResponse(db,incoming.labId,incoming.deviceId,peerKey,incoming.accepted);
+      setStreamMemberships(await listStreamLabMemberships(db));
+      setStreamSyncStatus(incoming.accepted?'Trusted phone subscribed to Stream Lab':'Stream Lab invitation was declined');
+      return;
+     }
      const handled=await handleIncomingStreamWireMessage(db,localDeviceId,peerKey,event,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
      if(handled){await refresh();setP2pStatus('Stream event committed or acknowledgement received');}
     })().catch(error=>{setP2pStatus(error instanceof Error?error.message:'Stream message could not be processed.');});
@@ -464,7 +482,24 @@ async function applyImport(skipDuplicates:boolean){
   }catch(error){const message=error instanceof Error?error.message:'Stream sync failed.';setStreamSyncStatus(message);Alert.alert('Stream sync pending',message);}
   finally{setP2pBusy(false);}
  }
- function saveStreamLab(){if(!db)return;try{if(editingStreamLabId){await updateStreamLab(db,editingStreamLabId,{name:streamLabName,description:streamLabDescription})}else{await createStreamLab(db,{name:streamLabName,description:streamLabDescription})}setStreamLabs(await listStreamLabs(db));setStreamLabName('');setStreamLabDescription('');setEditingStreamLabId(null);Alert.alert('Saved','Your Stream Lab details are saved on this phone.')}catch(error){Alert.alert('Could not save Stream Lab',error instanceof Error?error.message:'Please check the name and description.')}}
+ async function inviteDeviceToStreamLab(lab:StreamLab,device:any){
+  if(!db)return;
+  setP2pBusy(true);setStreamSyncStatus('Preparing trusted-device invitation…');
+  try{
+   let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
+   if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
+   const peerKey=String(device.remoteDevicePubkey||'').toLowerCase();
+   const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
+   const requestId=Crypto.randomUUID();
+   await saveOutgoingStreamInvite(db,lab,localDeviceId,remoteDeviceId,peerKey);
+   const sent=await libraryP2P.sendStreamMessage(peerKey,requestId,JSON.stringify({kind:'stream-invite',requestId,lab:{id:lab.id,name:lab.name,description:lab.description},ownerDeviceId:localDeviceId}));
+   if(!sent)throw new Error('Phone is not connected. Invitation remains pending; reconnect and send again.');
+   setStreamMemberships(await listStreamLabMemberships(db));
+   setStreamSyncStatus('Invitation sent to '+(device.displayName||'trusted phone'));
+  }catch(error){setStreamSyncStatus(error instanceof Error?error.message:'Could not invite device.');Alert.alert('Invitation not sent',error instanceof Error?error.message:'Please reconnect and retry.');}
+  finally{setP2pBusy(false);}
+ }
+function saveStreamLab(){if(!db)return;try{if(editingStreamLabId){await updateStreamLab(db,editingStreamLabId,{name:streamLabName,description:streamLabDescription})}else{await createStreamLab(db,{name:streamLabName,description:streamLabDescription})}setStreamLabs(await listStreamLabs(db));setStreamLabName('');setStreamLabDescription('');setEditingStreamLabId(null);Alert.alert('Saved','Your Stream Lab details are saved on this phone.')}catch(error){Alert.alert('Could not save Stream Lab',error instanceof Error?error.message:'Please check the name and description.')}}
   function editStreamLab(lab:StreamLab){setEditingStreamLabId(lab.id);setStreamLabName(lab.name);setStreamLabDescription(lab.description)}
   async function removeStreamLab(id:string){if(!db)return;await deleteStreamLab(db,id);setStreamLabs(await listStreamLabs(db));if(editingStreamLabId===id){setEditingStreamLabId(null);setStreamLabName('');setStreamLabDescription('')}}
  function renderPrompt({item:p}:{item:Prompt}){const selected=selectedIds.includes(p.id);return <Pressable style={[s.card,selected&&s.selectedCard]} onLongPress={()=>toggleSelection(p.id)} onPress={()=>selectedIds.length?toggleSelection(p.id):setDetail(p)}>
@@ -564,7 +599,7 @@ async function applyImport(skipDuplicates:boolean){
     <Pressable disabled={!streamLabName.trim()} onPress={saveStreamLab} style={[s.saveBtn,{marginTop:12,opacity:streamLabName.trim()?1:0.45}]}><Text style={s.saveText}>{editingStreamLabId?'Save Stream Lab changes':'＋ Create Stream Lab'}</Text></Pressable>
     {editingStreamLabId?<Pressable onPress={()=>{setEditingStreamLabId(null);setStreamLabName('');setStreamLabDescription('')}} style={{padding:10,alignItems:'center'}}><Text style={s.actionDesc}>Cancel editing</Text></Pressable>:null}
     <Text style={[s.fieldLabel,{marginTop:18}]}>SAVED STREAM LABS · {streamLabs.length}</Text>
-    {streamLabs.length?streamLabs.map(lab=><View key={lab.id} style={{padding:13,marginBottom:9,borderRadius:12,backgroundColor:C.panel,borderWidth:1,borderColor:C.line}}><Text style={s.actionTitle}>{lab.name}</Text><Text style={[s.actionDesc,{marginTop:5}]}>{lab.description||'No description added.'}</Text><Text style={[s.actionDesc,{fontSize:9,marginTop:7}]}>CREATED {new Date(lab.createdAt).toLocaleDateString()}</Text>{pairedDevices.filter(device=>!device.blocked).map(device=><Pressable key={device.remoteDevicePubkey} disabled={p2pBusy} onPress={()=>syncStreamLabWithDevice(lab,device)} style={[s.aiCopyOnlyBtn,{marginTop:9,alignItems:'center',opacity:p2pBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>↔ Sync with {device.displayName||'trusted phone'}</Text></Pressable>)}<View style={{flexDirection:'row',gap:18,marginTop:10}}><Pressable onPress={()=>editStreamLab(lab)}><Text style={{fontSize:10,color:C.purple,fontWeight:'900'}}>Edit</Text></Pressable><Pressable onPress={()=>Alert.alert('Delete Stream Lab?',`Delete “${lab.name}”?`,[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>removeStreamLab(lab.id)}])}><Text style={{fontSize:10,color:C.red,fontWeight:'900'}}>Delete</Text></Pressable></View></View>):<Text style={s.actionDesc}>No Stream Labs yet. Create your first one above.</Text>}
+    {streamLabs.length?streamLabs.map(lab=><View key={lab.id} style={{padding:13,marginBottom:9,borderRadius:12,backgroundColor:C.panel,borderWidth:1,borderColor:C.line}}><Text style={s.actionTitle}>{lab.name}</Text><Text style={[s.actionDesc,{marginTop:5}]}>{lab.description||'No description added.'}</Text><Text style={[s.actionDesc,{fontSize:9,marginTop:7}]}>CREATED {new Date(lab.createdAt).toLocaleDateString()}</Text>{pairedDevices.filter(device=>!device.blocked).map(device=>{const member=streamMemberships.find(item=>item.labId===lab.id&&item.remoteDeviceId===device.deviceId&&item.peerPublicKey===String(device.remoteDevicePubkey).toLowerCase()&&item.role==='owner');return <View key={device.remoteDevicePubkey}><Text style={[s.actionDesc,{marginTop:8}]}>{device.displayName||'Trusted phone'} · {member?.status||'not subscribed'}</Text>{member?.status==='active'?<Pressable disabled={p2pBusy} onPress={()=>syncStreamLabWithDevice(lab,device)} style={[s.aiCopyOnlyBtn,{marginTop:5,alignItems:'center',opacity:p2pBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>↔ Sync with {device.displayName||'trusted phone'}</Text></Pressable>:<Pressable disabled={p2pBusy} onPress={()=>inviteDeviceToStreamLab(lab,device)} style={[s.aiCopyOnlyBtn,{marginTop:5,alignItems:'center',opacity:p2pBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>＋ Invite {device.displayName||'trusted phone'}</Text></Pressable>}</View>})}<View style={{flexDirection:'row',gap:18,marginTop:10}}><Pressable onPress={()=>editStreamLab(lab)}><Text style={{fontSize:10,color:C.purple,fontWeight:'900'}}>Edit</Text></Pressable><Pressable onPress={()=>Alert.alert('Delete Stream Lab?',`Delete “${lab.name}”?`,[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>removeStreamLab(lab.id)}])}><Text style={{fontSize:10,color:C.red,fontWeight:'900'}}>Delete</Text></Pressable></View></View>):<Text style={s.actionDesc}>No Stream Labs yet. Create your first one above.</Text>}
     <View style={{padding:11,marginTop:8,borderRadius:12,backgroundColor:C.panel2}}><Text style={s.actionTitle}>Sync status</Text><Text style={s.actionDesc}>Each trusted phone has its own durable journal cursor. The sender advances that cursor only after the receiver commits the batch and returns an ACK. This first live-sync layer transfers prompt text and metadata; attachments and full background delivery are not included yet.</Text></View>
    </>:connectMode==='join'?<>
     <Text style={s.actionTitle}>Join another phone's library share</Text><Text style={s.actionDesc}>Enter the join code from the owner's screen or scan their QR.</Text>

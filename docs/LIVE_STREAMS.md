@@ -51,6 +51,10 @@ The app now initializes a durable SQLite change journal and per-stream/per-recip
 
 This is a local persistence foundation only. No transport currently reads the journal and sends events to another device; no receiver inbox, authenticated subscription handshake, owner policy enforcement over a live message channel, or end-to-end two-device convergence test exists yet. The UI must continue to describe sharing as snapshot transfer until those pieces are complete.
 
+## Stream Lab profiles
+
+The app includes a local Stream Lab profile manager. A user can create multiple labs, give each a name (1–80 characters) and description (up to 500 characters), edit either field, and delete a profile. These profiles are stored in the app's SQLite database on that phone. They are organizational metadata only: creating a Stream Lab does not create a network stream, invitation, subscriber, or live delivery session.
+
 ## Current delivery status
 src/sharing/streamPolicy.ts provides validated expiry, pause/resume lifetime handling, revocation and state evaluation as transport-neutral domain logic. src/sharing/streamJournal.ts now provides durable local event journaling and recipient cursors. Neither module is yet a network stream, persistent stream manager, authenticated QR-link UI, or background sync implementation. Those require the protocol above and tests against two physical Android devices.
 

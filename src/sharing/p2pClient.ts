@@ -143,7 +143,9 @@ class LibraryP2PClient {
     files: Array<{ fileId: string; name: string; size: number }>,
   ): Promise<Array<{ fileName: string; ok: boolean; savedTo?: string; message?: string }>> {
     const client = await this.getClient();
-    const root = FileSystem.documentDirectory + 'connected-library-inbox/';
+    const documentRoot = FileSystem.documentDirectory;
+    if (!documentRoot) throw new Error('App document storage is unavailable.');
+    const root = documentRoot + 'connected-library-inbox/';
     await ensureDirectory(root);
     const result = await client.downloadFiles(files.map(file => ({
       transferId,

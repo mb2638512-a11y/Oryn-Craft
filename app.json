@@ -2,7 +2,7 @@
   "expo": {
     "name": "ORYN Craft",
     "slug": "oryn-craft",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": [
@@ -13,7 +13,7 @@
     ],
     "android": {
       "package": "com.oryncraft",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#080A12"

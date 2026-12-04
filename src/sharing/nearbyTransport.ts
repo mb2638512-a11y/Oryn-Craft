@@ -42,7 +42,7 @@ export const acceptNearbyConnection=(endpointId:string)=>native.acceptConnection
 export const rejectNearbyConnection=(endpointId:string)=>native.rejectConnection(endpointId);
 export const stopNearbyAdvertising=()=>native.stopAdvertising();
 export const stopNearbyDiscovery=()=>native.stopDiscovery();
-export const stopNearbyAll=()=>native.stopAll();
+export async function stopNearbyAll(){const stopped=await native.stopAll();endpointByPeer.clear();peerByEndpoint.clear();return stopped;}
 export function registerNearbyTrustedPeer(endpointId:string,peerKey:string){endpointByPeer.set(peerKey.toLowerCase(),endpointId);peerByEndpoint.set(endpointId,peerKey.toLowerCase());}
 export function unregisterNearbyEndpoint(endpointId:string){const key=peerByEndpoint.get(endpointId);if(key)endpointByPeer.delete(key);peerByEndpoint.delete(endpointId);}
 export function nearbyPeerForEndpoint(endpointId:string){return peerByEndpoint.get(endpointId)||null;}

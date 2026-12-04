@@ -109,6 +109,8 @@ class OrynNearbyModule : Module() {
       true
     }
     AsyncFunction("stopAll") {
+      client.stopAdvertising()
+      client.stopDiscovery()
       client.stopAllEndpoints()
       connectedEndpoints.clear()
       sendEvent("onState", mapOf("state" to "stopped"))
@@ -116,7 +118,7 @@ class OrynNearbyModule : Module() {
     }
     Function("connectedEndpointIds") { connectedEndpoints.toList() }
     OnDestroy {
-      try { client.stopAllEndpoints() } catch (_: Exception) {}
+      try { client.stopAdvertising(); client.stopDiscovery(); client.stopAllEndpoints() } catch (_: Exception) {}
       connectedEndpoints.clear()
     }
   }

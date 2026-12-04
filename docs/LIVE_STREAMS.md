@@ -101,7 +101,7 @@ A lab's persistent AlterSend topic allows both phones to rejoin the same rendezv
 
 ## Nearby Connections implementation
 
-A local Android Expo module wraps Google Play services Nearby Connections 19.5.1. It supports advertising, discovery, endpoint requests, two-sided acceptance, verification digits, byte payloads and disconnect handling. The Stream Lab screen can start Nearby discovery and connect to a previously trusted ORYN phone. After the Nearby connection is accepted, both devices exchange their stable ORYN device IDs and compare them with the already-paired public-key binding before enabling sync. The sync engine now chooses an authenticated AlterSend internet session first and Nearby Connections as the fallback.
+A local Android Expo module wraps Google Play services Nearby Connections 19.5.1. It supports advertising, discovery, endpoint requests, two-sided acceptance, four-digit verification code, byte payloads and disconnect handling. The Stream Lab screen can start Nearby discovery and connect to a previously trusted ORYN phone. After the Nearby connection is accepted, both devices exchange their stable ORYN device IDs and compare them with the already-paired public-key binding before enabling sync. The sync engine now chooses an authenticated AlterSend internet session first and Nearby Connections as the fallback.
 
 Nearby Connections abstracts the underlying Bluetooth/BLE and Wi-Fi radio selection. It is not a separate raw Wi-Fi Direct implementation; do not label the route as "Wi-Fi Direct" unless a dedicated Wi-Fi P2P adapter is later added. Android 16-era behavior also requires users to enable Wi-Fi/Bluetooth manually when the system asks; the API no longer silently enables radios.
 
@@ -115,7 +115,7 @@ Foreground retry is triggered by app resume, network recovery, peer reconnect an
 2. Add prompts in the allowed category and a different category; invite and accept the second phone. Confirm only the allowed category appears.
 3. Attempt to send a forged/out-of-scope event and verify receiver rejection with no database mutation or ACK.
 4. Test category rename/change, collection scope, deletion tombstones, lost ACK, duplicate replay and contiguous cursor recovery.
-5. Disable internet on both phones, enable Wi-Fi/Bluetooth manually, start Nearby discovery on both, compare the verification digits, accept the trusted identity and sync.
+5. Disable internet on both phones, enable Wi-Fi/Bluetooth manually, start Nearby discovery on both, compare the four-digit verification code, accept the trusted identity and sync.
 6. Disconnect during a batch, reconnect, and confirm the journal resumes from the last durable ACK without duplicates.
 7. Force-stop/reboot, then test foreground resume and WorkManager retry. Record Android version, device model, radio state and logs.
 8. Repeat on at least one Android 12/13/14/15/16 device pair where available.

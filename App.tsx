@@ -217,7 +217,7 @@ export default function App(){
   const endpoint=nearbyEndpoints.find(item=>item.endpointId===endpointId);
   const trusted=pairedDevices.filter(device=>!device.blocked&&/^[0-9a-f]{64}$/i.test(String(device.remoteDevicePubkey||'')));
   if(!endpoint||!trusted.length){Alert.alert('No trusted device','Pair this phone with ORYN first, then retry Nearby discovery.');return;}
-  Alert.alert('Choose trusted phone',`Select the already-paired identity for ${endpoint.endpointName}. Verify the six-digit code on both phones before accepting.`,[
+  Alert.alert('Choose trusted phone',`Select the already-paired identity for ${endpoint.endpointName}. Verify the four-digit code on both phones before accepting.`,[
    ...trusted.slice(0,3).map(device=>({text:device.displayName||'Trusted phone',onPress:async()=>{try{registerNearbyTrustedPeer(endpointId,String(device.remoteDevicePubkey).toLowerCase());await requestNearbyConnection(endpointId,'ORYN Craft');setNearbyStatus('Connection requested · compare the verification code on both phones');}catch(error){setNearbyStatus(error instanceof Error?error.message:'Connection request failed.');}}})),
    {text:'Cancel',style:'cancel' as const,onPress:()=>{}}
   ]);

@@ -22,5 +22,18 @@ jobs:
           rsvg-convert -w 512 -h 512 assets/adnan-brand.svg -o assets/icon.png
       - name: Build P2P workspace packages for type declarations
         run: npm run build:p2p
-      - run: npx --yes expo-doctor
+      - name: Run Expo Doctor (allow the documented SDK 56 Hermes advisory only)
+        run: |
+          set +e
+          npx --yes expo-doctor --verbose 2>&1 | tee expo-doctor.log
+          doctor_status=${PIPESTATUS[0]}
+          set -e
+          if [ "$doctor_status" -ne 0 ]; then
+            failed_checks=$(grep -c '^✖ ' expo-doctor.log || true)
+            if [ "$failed_checks" -eq 1 ] && grep -q 'Check Expo SDK versions affected by Hermes V1 regressions' expo-doctor.log && ! grep -Eq 'react-native-(worklets|reanimated)' package.json; then
+              echo 'Only the documented SDK 56 Hermes V1 advisory remains. This app does not include react-native-worklets or react-native-reanimated; continuing.'
+            else
+              exit "$doctor_status"
+            fi
+          fi
       - run: npm run typecheck

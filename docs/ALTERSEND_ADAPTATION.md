@@ -13,13 +13,13 @@ The implementation direction is informed by the public AlterSend project:
 - Core concepts: Hyperswarm DHT rendezvous, Noise-encrypted peer connections, per-peer control messages, chunked/resumable file transfer, remembered-device pairing, and optional blind relay fallback.
 - Architecture reference: https://github.com/denislupookov/altersend/blob/main/docs/architecture.md
 
-No AlterSend source files have been copied into this repository in this foundation change. This document describes an adaptation of the published architecture, not a claim of protocol compatibility.
+The upstream repository is pinned as a Git submodule at `vendor/altersend` (commit `b8d37382af080e263bdd9adab7a30f96fd46ebf6`). The app uses its `@altersend/core` and `@altersend/drive` packages through a small local package-link script; upstream files remain unmodified in the submodule. Preserve the upstream Apache-2.0 license and notices.
 
 ## Compatibility constraint
 
-Adnan Prompt Library currently uses Expo SDK 54, React Native 0.81, and a local SQLite database. AlterSend's current mobile app uses Expo SDK 56 / React Native 0.85 and a Bare worklet runtime, with native addon linking and a separately bundled P2P core. Installing its current core packages directly into the existing app is not a safe drop-in change.
+Adnan Prompt Library has been upgraded to Expo SDK 56, React 19.2.3, and React Native 0.85.3 to align with the pinned AlterSend mobile runtime. The app retains its existing local SQLite database and legacy file-system API usage while adding the Bare worklet runtime. SDK 56 uses the New Architecture. We intentionally do not add `react-native-worklets` or `react-native-reanimated` in this migration because Expo documents a Hermes V1 memory regression for those packages on SDK 56.
 
-The P2P engine must therefore be integrated as an isolated native/Bare worklet adapter after a compatibility spike. Do not replace the current app's Expo SDK or SQLite layer as part of a casual dependency update.
+The P2P engine runs in an isolated Bare worklet. `src/sharing/p2pClient.ts` starts it, initializes the device secret through Expo SecureStore, and exposes the upstream typed RPC client. Android build scripts build the pinned `drive` and `core` packages, pack the worklet, and link the native addons. Do not replace the current SQLite layer.
 
 ## Target architecture
 

@@ -30,7 +30,7 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Keep enough free storage for media-heavy backups and transfer them using a trusted method.
 
 
-## Android install and updates
+## Library Connect (AlterSend P2P)\n- Connect two Android phones using a temporary 64-character join code or QR.\n- Share a snapshot of the full library or the prompts currently selected in the Library.\n- Choose whether to include image/video attachments and version history, and whether the recipient may import prompts.\n- Receive a snapshot into a separate preview; select one, several, or all prompts to import into the recipient's own SQLite library.\n- Duplicate handling supports skip or import anyway. Imported media is copied into the recipient's private storage.\n- The transport uses the pinned AlterSend Bare worklet, Hyperswarm discovery and Noise-encrypted peer connections. Direct connectivity depends on network/NAT conditions; relay fallback is not enabled by default.\n- This is snapshot-based sharing, not continuous live sync. In-app view-only hides import actions but cannot prevent copying or screenshots of data already delivered to a device.\n\n## Android install and updates
 Open **Settings → App updates → Check for updates** to reach the latest GitHub Release, then install its APK. Android replaces the installed app in place when the package ID and signing certificate match and the new `versionCode` is higher. This preserves app-private data; it does not require manual uninstall/reinstall.
 
 For reliable in-place updates, the release workflow requires a persistent signing keystore:
@@ -49,6 +49,6 @@ npm run typecheck
 ```
 
 ## CI and builds
-GitHub Actions runs Expo Doctor, TypeScript checks and Android JavaScript bundling. The **Android APK** workflow creates a short-term debug APK artifact. The **Android Release** workflow creates a signed APK attached to a GitHub prerelease after the persistent signing secret is configured.
+GitHub Actions checks the pinned AlterSend submodule, builds its drive/core packages, packs the Android Bare worklet, links native addons, then runs Expo Doctor and TypeScript checks. Android APK workflows include the same P2P preparation. The **Android APK** workflow creates a short-term debug APK artifact. The **Android Release** workflow creates a signed APK attached to a GitHub prerelease after the persistent signing secret is configured.
 
 No physical-device test has been completed yet. On-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions, fullscreen image viewing, local video playback and file cleanup.

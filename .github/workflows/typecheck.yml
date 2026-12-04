@@ -23,7 +23,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y librsvg2-bin
-          rsvg-convert -w 512 -h 512 assets/elaris-brand.svg -o assets/icon.png
+          rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
       - name: Build P2P workspace packages for type declarations
         run: npm run build:p2p
       - name: Run Expo Doctor (allow the documented SDK 56 Hermes advisory only)

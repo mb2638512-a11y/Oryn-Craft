@@ -170,7 +170,7 @@ export default function App(){
   }catch(error){Alert.alert('Share failed',error instanceof Error?error.message:'The library snapshot could not be sent.');}
   finally{setP2pBusy(false)}
  }
- async function endLibraryConnection(){setP2pBusy(true);try{await libraryP2P.disconnect();setShareCode('');setJoinCode('');setPairCode('');setPairJoinCode('');setPeerConnected(false);setIncomingTransfer(null);setP2pStatus('Disconnected');}catch(error){Alert.alert('Disconnect failed',error instanceof Error?error.message:'Please try again.');}finally{setP2pBusy(false)}}
+ async function endLibraryConnection(){setP2pBusy(true);try{await libraryP2P.disconnect();setShareCode('');setJoinCode('');setPairCode('');setPairJoinCode('');setPeerConnected(false);setIncomingTransfer(null);setTransferProgress(null);setP2pStatus('Disconnected');}catch(error){Alert.alert('Disconnect failed',error instanceof Error?error.message:'Please try again.');}finally{setP2pBusy(false)}}
  async function receiveLibrarySnapshot(){
   if(!incomingTransfer)return;
   setP2pBusy(true);

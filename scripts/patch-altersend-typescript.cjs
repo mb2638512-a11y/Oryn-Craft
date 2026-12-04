@@ -9,6 +9,7 @@ for (const relative of [
   const config = JSON.parse(fs.readFileSync(file, 'utf8'))
   config.compilerOptions = config.compilerOptions || {}
   config.compilerOptions.ignoreDeprecations = '6.0'
+  if (relative.endsWith('/core/tsconfig.json')) config.compilerOptions.lib = ['ESNext', 'DOM']
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\n')
   console.log('Applied TypeScript 6 compatibility setting:', relative)
 }

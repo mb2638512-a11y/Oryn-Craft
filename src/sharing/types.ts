@@ -74,6 +74,11 @@ export interface SharedPromptRecord {
   createdAt: string;
   updatedAt?: string;
   attachments: SharedPromptAttachment[];
+  originDeviceId?: string;
+  originPromptId?: number;
+  syncUpdatedAt?: string;
+  usedCount?: number;
+  lastUsed?: string;
   versions?: Array<{
     title: string;
     body: string;
@@ -94,6 +99,8 @@ export interface SharedLibraryManifest {
   permissions: SharePermission[];
   prompts: SharedPromptRecord[];
   totalAttachments: number;
+  categories?: string[];
+  collections?: string[];
 }
 
 export interface TransferProgress {

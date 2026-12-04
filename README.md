@@ -18,8 +18,15 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Fill `{{variables}}` with values, preview the completed prompt, copy it or save it as a customized prompt
 - Local usage tracking, prompt version history, starter templates and JSON backup export/import
 
-## Backup limitation
-The JSON backup contains prompt text, categories, collections, tags, favourites, usage metadata and prompt version history. It does **not** embed actual image/video file bytes or restore local attachment paths. Imported prompts start without media attachments; transfer media files separately if you need them on another phone.
+## Backup, selective export and phone-to-phone restore
+- Export only the prompts selected with long-press multi-select, the currently filtered category, or the entire library.
+- Selected-prompt export is also available directly in the multi-select action bar.
+- Backups are JSON files opened through the native share sheet, where the user can save them to Files/Downloads or send them to another device.
+- Import a backup JSON file with the system file picker on the receiving phone.
+- Full-media backups embed the available image/video attachment bytes, so imported prompts can restore their attachments into the new phone's private storage.
+- Prompt text, categories, collections, tags, favourites, usage metadata and prompt version history are included. Older text-only JSON backups remain importable; they cannot recreate media bytes that were never included.
+- Large libraries with many videos can produce large backup files. Keep enough free storage on both devices and transfer the JSON file using a trusted method.
+
 
 ## Android install and updates
 Open **Settings → App updates → Check for updates** to reach the latest GitHub Release, then install its APK. Android replaces the installed app in place when the package ID and signing certificate match and the new `versionCode` is higher. This preserves app-private data; it does not require manual uninstall/reinstall.

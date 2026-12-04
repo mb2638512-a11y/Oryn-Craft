@@ -139,6 +139,20 @@ class LibraryP2PClient {
 
   isPeerConnected(peerKey: string): boolean { return this.activePeerKeys.has(peerKey.toLowerCase()); }
 
+  async waitForPeerConnected(peerKey: string, timeoutMs = 12_000): Promise<void> {
+    const key = peerKey.toLowerCase();
+    if (this.activePeerKeys.has(key)) return;
+    await new Promise<void>((resolve, reject) => {
+      let unsubscribe = () => {};
+      const timer = setTimeout(() => { unsubscribe(); reject(new Error('Timed out waiting for this trusted phone to reconnect.')); }, timeoutMs);
+      unsubscribe = this.onEvent(event => {
+        if (event.type === 'status' && event.state === 'peer-connected' && event.peer?.toLowerCase() === key) {
+          clearTimeout(timer); unsubscribe(); resolve();
+        }
+      });
+    });
+  }
+
   async sendStreamMessage(peerKey: string, messageId: string, payload: string): Promise<boolean> {
     if (!/^[0-9a-f]{64}$/i.test(peerKey)) throw new Error('Invalid paired peer identity.');
     if (!messageId || messageId.length > 128) throw new Error('Invalid stream message ID.');

@@ -32,7 +32,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y librsvg2-bin
       - name: Render app launcher icon
-        run: rsvg-convert -w 512 -h 512 assets/adnan-brand.svg -o assets/icon.png
+        run: rsvg-convert -w 512 -h 512 assets/elaris-brand.svg -o assets/icon.png
       - name: Install JavaScript dependencies
         run: npm install --no-audit --no-fund
       - name: Build AlterSend P2P engine and link native addons
@@ -50,11 +50,11 @@ jobs:
           test -f "$APK"
           unzip -l "$APK" | grep -q 'assets/index.android.bundle'
           mkdir -p output
-          cp "$APK" output/Adnan-Prompt-Library-v1.0.4.apk
+          cp "$APK" output/Elaris-v1.0.4.apk
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: adnan-prompt-library-v1.0.4-release-apk
-          path: output/Adnan-Prompt-Library-v1.0.4.apk
+          name: elaris-v1.0.4-release-apk
+          path: output/Elaris-v1.0.4.apk
           if-no-files-found: error
           retention-days: 30

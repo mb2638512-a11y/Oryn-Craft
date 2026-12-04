@@ -115,6 +115,19 @@ export function assertManifestCompatible(value: unknown): asserts value is Share
   if (manifest.permissions.some(permission => !allowedPermissions.includes(permission))) {
     throw new Error('The shared library contains an unknown permission.');
   }
+  const scope = manifest.scope as ShareScope;
+  if (!scope || typeof scope !== 'object' || !['all', 'categories', 'collections', 'selected'].includes(scope.kind)) {
+    throw new Error('The shared library has an invalid sharing scope.');
+  }
+  if (scope.kind === 'categories' && (!Array.isArray(scope.categories) || scope.categories.length > 100 || scope.categories.some(value => typeof value !== 'string' || value.length > 120))) {
+    throw new Error('The shared library has an invalid category scope.');
+  }
+  if (scope.kind === 'collections' && (!Array.isArray(scope.collections) || scope.collections.length > 100 || scope.collections.some(value => typeof value !== 'string' || value.length > 160))) {
+    throw new Error('The shared library has an invalid collection scope.');
+  }
+  if (scope.kind === 'selected' && (!Array.isArray(scope.promptIds) || scope.promptIds.length > 100_000 || scope.promptIds.some(value => !Number.isSafeInteger(value) || value < 0))) {
+    throw new Error('The shared library has an invalid selected-prompt scope.');
+  }
   const ids = new Set<number>();
   const transferNames = new Set<string>();
   let attachmentCount = 0;

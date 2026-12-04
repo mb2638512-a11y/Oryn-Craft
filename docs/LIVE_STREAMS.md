@@ -47,3 +47,19 @@ Until that protocol is implemented and tested, the app should label library exch
 
 ## Current delivery status
 src/sharing/streamPolicy.ts provides validated expiry, pause/resume lifetime handling, revocation and state evaluation as transport-neutral domain logic. It is not yet a network stream, persistent stream manager, QR-link UI, or background sync implementation. Those require the protocol above and tests against two physical Android devices.
+
+## Offline mode (no internet)
+
+Offline live sync is a separate transport requirement, not a setting on the current AlterSend DHT connection. The pinned AlterSend flow discovers peers through public Hyperswarm bootstrap nodes; disabling its relay does not remove that internet dependency. Therefore it must not be described as internet-free.
+
+The first offline transport target is **same-LAN / phone-hotspot TCP**:
+- Both Android devices join the same Wi-Fi network or one device hosts a phone hotspot. No internet uplink is required, but a local network link is still required.
+- Discover the owner through Android local-network service discovery (mDNS/NSD) where supported; provide a QR/manual IP-and-port fallback for networks that block multicast.
+- Authenticate the local socket with the already-paired device identity and a mutually authenticated Noise session. Never trust a LAN address or QR code alone as identity.
+- Reuse the stream protocol, durable journal, cursor/ACK, replay, and policy checks above; transport changes must not weaken authorization.
+- Detect network changes and sleep/disconnect; persist unsent events locally and replay after reconnect without duplicate application.
+- Expose transport state honestly: Local network, Internet P2P, Disconnected, or Reconnecting. Do not call a peer connected until the authenticated handshake succeeds.
+- Add explicit Android network permissions and lifecycle handling; test on two physical Android phones, including hotspot-with-mobile-data-off and Wi-Fi-with-router-internet-disabled.
+
+Bluetooth is a possible later fallback for small control messages, but its throughput, discovery permissions, and background behavior make it unsuitable as the first bulk sync transport. The first release should target foreground LAN sync and reconnect-on-open; background delivery is not guaranteed.
+

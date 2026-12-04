@@ -16,7 +16,7 @@ type NativeNearby = {
  connectedEndpointIds():string[];
 };
 const native=requireNativeModule<NativeNearby>('OrynNearby');
-const emitter=new EventEmitter(native);
+const emitter:any=new EventEmitter(native as any);
 const endpointByPeer=new Map<string,string>();
 const peerByEndpoint=new Map<string,string>();
 
@@ -51,10 +51,10 @@ export async function sendNearbyMessage(peerKey:string,messageId:string,payload:
  const endpointId=endpointByPeer.get(peerKey.toLowerCase());
  if(!endpointId||!native.connectedEndpointIds().includes(endpointId))return false;
  const wire=JSON.stringify({messageId,payload});
- return native.sendBytes(endpointId,b4a.from(wire,'utf8').toString('base64'));
+ return native.sendBytes(endpointId,b4a.toString(b4a.from(wire,'utf8'),'base64'));
 }
 export function decodeNearbyMessage(payloadBase64:string):{messageId:string;payload:string}{
- const value=JSON.parse(b4a.from(payloadBase64,'base64').toString('utf8'));
+ const value=JSON.parse(b4a.toString(b4a.from(payloadBase64,'base64'),'utf8'));
  if(!value||typeof value.messageId!=='string'||typeof value.payload!=='string')throw new Error('Malformed Nearby message.');
  return value;
 }

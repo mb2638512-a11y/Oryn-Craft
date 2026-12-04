@@ -27,7 +27,7 @@ if (!TaskManager.isTaskDefined(ORYN_STREAM_BACKGROUND_TASK)) {
             await libraryP2P.waitForPeerConnected(member.peerPublicKey, 12_000);
           }
           if (!libraryP2P.isPeerConnected(member.peerPublicKey) && !isNearbyPeerConnected(member.peerPublicKey)) continue;
-          await syncLibraryWithTrustedPeer(db, localDeviceId, member.remoteDeviceId, member.peerPublicKey, member.labId, member.labId,
+          await syncLibraryWithTrustedPeer(db, localDeviceId, member.remoteDeviceId, member.peerPublicKey, member.labId,
             (target,id,payload) => libraryP2P.sendStreamMessage(target,id,payload));
         } catch {
           // Leave the durable per-peer cursor untouched; a later WorkManager run retries it.

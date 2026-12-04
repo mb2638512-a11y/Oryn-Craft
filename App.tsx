@@ -538,6 +538,7 @@ async function applyImport(skipDuplicates:boolean){
   }finally{setTransferBusy(false)}
 }const templates=[{name:'Role + goal',body:'Act as a {{role}}. Your goal is to {{goal}}. Ask clarifying questions when necessary.'},{name:'Step-by-step plan',body:'Create a practical step-by-step plan for {{task}}. Include milestones, dependencies, risks, and a definition of done.'},{name:'Improve this prompt',body:'Improve the following prompt for clarity, precision, and reliable output. Preserve its intent and explain the key improvements:\n\n{{prompt}}'}];
  function insertTemplate(t:{name:string;body:string}){setEditing(null);setTitle(t.name);setBody(t.body);setCat('AI');setTags('template');setAttachments([]);setDraftMediaUris([]);setCollectionName('');setTab('library');setEditor(true)}
+ async function sendStreamPayload(peerKey:string,messageId:string,payload:string):Promise<boolean>{return libraryP2P.isPeerConnected(peerKey)?libraryP2P.sendStreamMessage(peerKey,messageId,payload):sendNearbyMessage(peerKey,messageId,payload)}
  async function autoSyncSubscribedPeers(){
   if(!db)return;
   try{
@@ -546,9 +547,9 @@ async function applyImport(skipDuplicates:boolean){
    const active=streamMemberships.filter(item=>item.status==='active');
    for(const member of active){
     try{
-     await libraryP2P.connectWithCode(member.topic);
-     await libraryP2P.waitForPeerConnected(member.peerPublicKey,8_000);
-     const result=await syncLibraryWithTrustedPeer(db,localDeviceId,member.remoteDeviceId,member.peerPublicKey,member.labId,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
+     if(!libraryP2P.isPeerConnected(member.peerPublicKey)&&!isNearbyPeerConnected(member.peerPublicKey)){try{await libraryP2P.connectWithCode(member.topic);await libraryP2P.waitForPeerConnected(member.peerPublicKey,8_000);}catch{}}
+     if(!libraryP2P.isPeerConnected(member.peerPublicKey)&&!isNearbyPeerConnected(member.peerPublicKey))continue;
+     const result=await syncLibraryWithTrustedPeer(db,localDeviceId,member.remoteDeviceId,member.peerPublicKey,member.labId,sendStreamPayload);
      if(result.sentEvents)setStreamSyncStatus('Auto-synced '+result.sentEvents+' events with '+member.labName);
     }catch{}
    }
@@ -572,11 +573,11 @@ async function applyImport(skipDuplicates:boolean){
    const peerKey=String(device.remoteDevicePubkey||'').toLowerCase();
    const membership=streamMemberships.find(item=>item.labId===lab.id&&item.peerPublicKey===peerKey&&item.status==='active');
    if(!membership?.topic)throw new Error('This phone is not subscribed to this Stream Lab yet.');
-   await libraryP2P.connectWithCode(membership.topic);
-   await libraryP2P.waitForPeerConnected(peerKey);
-   const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
+   if(!libraryP2P.isPeerConnected(peerKey)&&!isNearbyPeerConnected(peerKey)){try{await libraryP2P.connectWithCode(membership.topic);await libraryP2P.waitForPeerConnected(peerKey);}catch{}}
+   if(!libraryP2P.isPeerConnected(peerKey)&&!isNearbyPeerConnected(peerKey))throw new Error('Trusted phone is offline. Start Nearby discovery on both phones or reconnect AlterSend.');
+   const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,sendStreamPayload);
    setStreamSyncStatus('Sending pending changes to '+(device.displayName||'trusted phone')+'…');
-   const result=await syncLibraryWithTrustedPeer(db,localDeviceId,remoteDeviceId,peerKey,lab.id,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
+   const result=await syncLibraryWithTrustedPeer(db,localDeviceId,remoteDeviceId,peerKey,lab.id,sendStreamPayload);
    setStreamSyncStatus(result.queued?'Changes queued until the phone reconnects':`Synced ${result.sentEvents} events · ACK ${result.acknowledgedThroughSeq}`);
    await refresh();
    Alert.alert('Stream sync finished',result.queued?'No active route; changes remain safely queued.':`${result.sentEvents} changes durably acknowledged by ${device.displayName||'the trusted phone'}.`);

@@ -9,6 +9,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -27,6 +29,8 @@ jobs:
         run: rsvg-convert -w 512 -h 512 assets/adnan-brand.svg -o assets/icon.png
       - name: Install JavaScript dependencies
         run: npm install --no-audit --no-fund
+      - name: Build AlterSend P2P engine and link native addons
+        run: npm run prepare:p2p:android
       - name: Validate JavaScript bundle
         run: npx expo export --platform android --output-dir dist
       - name: Generate native Android project

@@ -26,7 +26,7 @@ jobs:
           rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
       - name: Build P2P workspace packages for type declarations
         run: npm run build:p2p
-      - name: Run Expo Doctor (allow the known Hermes V1 advisory for SDK 56)
+      - name: Run Expo Doctor (allow only the known Hermes V1 advisory for SDK 56)
         run: |
           set +e
           npx --yes expo-doctor --verbose 2>&1 | tee expo-doctor.log
@@ -34,10 +34,14 @@ jobs:
           set -e
           if [ "$doctor_status" -ne 0 ]; then
             sed -E 's/\x1B\[[0-9;]*[[:alpha:]]//g' expo-doctor.log > expo-doctor.clean.log
-            failed_checks=$(grep -F '✖ Check' expo-doctor.clean.log | sed -E 's/^.*✖ /✖ /' | sort -u | wc -l)
-            if [ "$failed_checks" -eq 1 ] && grep -Fq '21/22 checks passed' expo-doctor.clean.log && grep -Fq 'This project uses Hermes V1 with expo@56' expo-doctor.clean.log && ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['react-native-worklets']||d['react-native-reanimated']?1:0)"; then
-              echo 'Only the known Hermes V1 advisory remains; no worklets/reanimated package is installed directly. Continuing with TypeScript checks.'
+            known_check='✖ Check for Expo SDK versions affected by Hermes V1 regressions'
+            unexpected_checks=$(grep -F '✖ Check' expo-doctor.clean.log | grep -Fv "$known_check" || true)
+            known_check_count=$(grep -Fc "$known_check" expo-doctor.clean.log || true)
+            if [ -z "$unexpected_checks" ] && [ "$known_check_count" -ge 1 ] && grep -Fq '21/22 checks passed' expo-doctor.clean.log && grep -Fq 'This project uses Hermes V1 with expo@56' expo-doctor.clean.log && ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['react-native-worklets']||d['react-native-reanimated']?1:0)"; then
+              echo 'Only the explicitly recognized Hermes V1 advisory remains; no worklets/reanimated package is installed directly. Continuing with TypeScript checks.'
             else
+              echo 'Expo Doctor reported an unrecognized issue; failing CI.'
+              printf '%s\n' "$unexpected_checks"
               exit "$doctor_status"
             fi
           fi

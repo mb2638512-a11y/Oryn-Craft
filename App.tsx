@@ -427,6 +427,19 @@ export default function App(){
  async function bulkCopy(){const chosen=prompts.filter(p=>selectedIds.includes(p.id));if(!chosen.length)return;await Clipboard.setStringAsync(chosen.map(p=>`# ${p.title}\n${p.body}`).join('\n\n---\n\n'));setSelectedIds([]);Alert.alert('Copied',`${chosen.length} prompts copied together.`)}
  async function bulkExport(){await exportBackup('selected')}
  async function bulkFavorite(){if(!db||!selectedIds.length)return;await db.runAsync(`UPDATE prompts SET favorite=1,sync_updated_at=? WHERE id IN (${selectedIds.map(()=>'?').join(',')})`,new Date().toISOString(),...selectedIds);setSelectedIds([]);await refresh()}
+ async function seedStreamLabSnapshot(database:SQLite.SQLiteDatabase,deviceId:string,lab:StreamLab){
+  await ensureStreamJournalSchema(database);
+  const seeded=await database.getFirstAsync<{stream_id:string}>('SELECT stream_id FROM stream_lab_seed_state WHERE stream_id=?',lab.id);
+  if(seeded)return;
+  const existingPrompts=await database.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id ASC');
+  for(const prompt of existingPrompts){
+   const inScope=lab.scopeKind==='all'||(lab.scopeKind==='category'&&prompt.category===lab.scopeValue)||(lab.scopeKind==='collection'&&(prompt.collection||'')===lab.scopeValue);
+   if(!inScope)continue;
+   let mediaMeta:Array<{name:string;type:string}>=[];try{mediaMeta=JSON.parse(prompt.attachments||'[]').map((item:any)=>({name:String(item.name||'').slice(0,180),type:String(item.type||'other')}))}catch{}
+   await appendStreamJournalEvent(database,{streamId:lab.id,originDeviceId:deviceId,entityId:String(prompt.id),operation:'upsert',payload:{title:prompt.title,body:prompt.body,category:prompt.category,tags:prompt.tags||'',collection:prompt.collection||'',favorite:!!prompt.favorite,attachments:mediaMeta,updatedAt:prompt.sync_updated_at||prompt.created_at||new Date().toISOString()}});
+  }
+  await database.runAsync('INSERT OR IGNORE INTO stream_lab_seed_state(stream_id,seeded_at) VALUES(?,?)',lab.id,new Date().toISOString());
+ }
  async function recordPromptStreamChange(database:SQLite.SQLiteDatabase,deviceId:string,promptId:number,operation:'upsert'|'delete',deletedAt?:string){const originDeviceId=deviceId.trim();if(!originDeviceId)return;const row=await database.getFirstAsync<Prompt>('SELECT * FROM prompts WHERE id=?',promptId);if(!row)return;const labs=await listStreamLabs(database);for(const lab of labs){const matches=lab.scopeKind==='all'||(lab.scopeKind==='category'&&row.category===lab.scopeValue)||(lab.scopeKind==='collection'&&(row.collection||'')===lab.scopeValue);if(!matches)continue;let attachmentMetadata:Array<{name:string;type:string}>=[];try{attachmentMetadata=JSON.parse(row.attachments||'[]').map((a:any)=>({name:String(a.name||'').slice(0,180),type:String(a.type||'other')}))}catch{}await appendStreamJournalEvent(database,{streamId:lab.id,originDeviceId,entityId:String(promptId),operation,payload:{title:row.title,body:row.body,category:row.category,tags:row.tags||'',collection:row.collection||'',favorite:!!row.favorite,attachments:attachmentMetadata,updatedAt:deletedAt||row.sync_updated_at||new Date().toISOString()}})}}
  async function recordPromptDeletion(prompt:Prompt){if(!db)return;let deviceId=await SecureStore.getItemAsync('adnan.library.device.id');if(!deviceId){deviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',deviceId)}const originDevice=prompt.sync_origin_device||deviceId,originId=prompt.sync_origin_prompt_id||prompt.id;const deletedAt=new Date().toISOString();await db.runAsync('INSERT OR REPLACE INTO prompt_tombstones(origin_device,origin_prompt_id,deleted_at) VALUES(?,?,?)',originDevice,originId,deletedAt);const labs=await listStreamLabs(db);for(const lab of labs){const matches=lab.scopeKind==='all'||(lab.scopeKind==='category'&&prompt.category===lab.scopeValue)||(lab.scopeKind==='collection'&&(prompt.collection||'')===lab.scopeValue);if(!matches)continue;await appendStreamJournalEvent(db,{streamId:lab.id,originDeviceId:deviceId,entityId:originDevice+':'+originId,operation:'delete',payload:{originDeviceId:originDevice,originPromptId:originId,deletedAt,category:prompt.category,collection:prompt.collection||''},occurredAt:deletedAt})}}
  async function bulkDelete(){if(!db||!selectedIds.length)return;Alert.alert('Delete selected prompts?',`${selectedIds.length} prompts will be removed from this device.`,[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{const chosen=prompts.filter(p=>selectedIds.includes(p.id));for(const prompt of chosen)await recordPromptDeletion(prompt);await db.runAsync(`DELETE FROM prompt_versions WHERE prompt_id IN (${selectedIds.map(()=>'?').join(',')})`,...selectedIds);await db.runAsync(`DELETE FROM prompts WHERE id IN (${selectedIds.map(()=>'?').join(',')})`,...selectedIds);const remaining=prompts.filter(p=>!selectedIds.includes(p.id));for(const p of chosen)for(const media of getAttachments(p)){if(!remaining.some(x=>getAttachments(x).some(a=>a.uri===media.uri))){try{await FileSystem.deleteAsync(media.uri,{idempotent:true})}catch{}}}setSelectedIds([]);await refresh()}}])}
@@ -547,6 +560,8 @@ async function applyImport(skipDuplicates:boolean){
    const active=streamMemberships.filter(item=>item.status==='active');
    for(const member of active){
     try{
+     const lab=streamLabs.find(item=>item.id===member.labId);
+     if(lab)await seedStreamLabSnapshot(db,localDeviceId,lab);
      if(!libraryP2P.isPeerConnected(member.peerPublicKey)&&!isNearbyPeerConnected(member.peerPublicKey)){try{await libraryP2P.connectWithCode(member.topic);await libraryP2P.waitForPeerConnected(member.peerPublicKey,8_000);}catch{}}
      if(!libraryP2P.isPeerConnected(member.peerPublicKey)&&!isNearbyPeerConnected(member.peerPublicKey))continue;
      const result=await syncLibraryWithTrustedPeer(db,localDeviceId,member.remoteDeviceId,member.peerPublicKey,member.labId,sendStreamPayload);
@@ -593,13 +608,7 @@ async function applyImport(skipDuplicates:boolean){
    const peerKey=String(device.remoteDevicePubkey||'').toLowerCase();
    const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
    const existingMemberships=await listStreamLabMemberships(db);let topic=existingMemberships.find(item=>item.labId===lab.id&&item.topic)?.topic||'';if(!topic)topic=await libraryP2P.createShareCode();else await libraryP2P.connectWithCode(topic);
-   const existingPrompts=await db.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id ASC');
-   for(const prompt of existingPrompts){
-    const inScope=lab.scopeKind==='all'||(lab.scopeKind==='category'&&prompt.category===lab.scopeValue)||(lab.scopeKind==='collection'&&(prompt.collection||'')===lab.scopeValue);
-    if(!inScope)continue;
-    let mediaMeta:Array<{name:string;type:string}>=[];try{mediaMeta=JSON.parse(prompt.attachments||'[]').map((item:any)=>({name:String(item.name||'').slice(0,180),type:String(item.type||'other')}))}catch{}
-    await appendStreamJournalEvent(db,{streamId:lab.id,originDeviceId:localDeviceId,entityId:String(prompt.id),operation:'upsert',payload:{title:prompt.title,body:prompt.body,category:prompt.category,tags:prompt.tags||'',collection:prompt.collection||'',favorite:!!prompt.favorite,attachments:mediaMeta,updatedAt:prompt.sync_updated_at||prompt.created_at||new Date().toISOString()}});
-   }
+   await seedStreamLabSnapshot(db,localDeviceId,lab);
    const requestId=Crypto.randomUUID();
    await saveOutgoingStreamInvite(db,lab,localDeviceId,remoteDeviceId,peerKey,topic);
    const sent=await libraryP2P.sendStreamMessage(peerKey,requestId,JSON.stringify({kind:'stream-invite',requestId,lab:{id:lab.id,name:lab.name,description:lab.description,scopeKind:lab.scopeKind,scopeValue:lab.scopeValue},ownerDeviceId:localDeviceId,topic}));

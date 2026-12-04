@@ -2,6 +2,7 @@ import * as SQLite from 'expo-sqlite';
 import { OrynSyncEngine, type SyncPeer, type SyncTransportAdapter } from './syncEngine';
 import { acknowledgeStreamJournalCursor, getStreamJournalCursor, readStreamJournalBatch } from './streamJournal';
 import { exchangeStreamEnvelope } from './streamWire';
+import { libraryP2P } from './p2pClient';
 
 /** All Stream Labs share the ORYN library journal; lab membership controls which peers may subscribe. */
 export const ORYN_LIBRARY_STREAM_ID = 'oryn-library-live-v1';
@@ -16,7 +17,7 @@ export async function syncLibraryWithTrustedPeer(
   const peer: SyncPeer = { deviceId: remoteDeviceId, displayName: 'Trusted device', paired: true };
   const adapter: SyncTransportAdapter = {
     transport: 'internet',
-    async isPeerReachable() { return true; },
+    async isPeerReachable(candidate) { return candidate.deviceId === remoteDeviceId && libraryP2P.isPeerConnected(peerKey); },
     async exchange(_peer, envelope) { return exchangeStreamEnvelope(peerKey, envelope, send); },
   };
   const engine = new OrynSyncEngine({

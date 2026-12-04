@@ -102,7 +102,7 @@ export function assertManifestCompatible(value: unknown): asserts value is Share
       typeof manifest.libraryName !== 'string' || manifest.libraryName.length > 160 ||
       !manifest.createdAt || !Array.isArray(manifest.prompts) ||
       !Array.isArray(manifest.permissions) || !manifest.scope ||
-      !Number.isSafeInteger(manifest.totalAttachments) || manifest.totalAttachments < 0) {
+      typeof manifest.totalAttachments !== 'number' || !Number.isSafeInteger(manifest.totalAttachments) || manifest.totalAttachments < 0) {
     throw new Error('The shared library manifest is incomplete or malformed.');
   }
   if (manifest.prompts.length > 100_000 || manifest.totalAttachments > 10_000) {

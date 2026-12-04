@@ -132,12 +132,31 @@ class LibraryP2PClient {
   }
 
   async shareFiles(files: Array<{ path: string; name: string }>): Promise<number> {
+    if (!Array.isArray(files) || files.length === 0) {
+      throw new Error('Choose at least one file to send.');
+    }
+    const prepared: Array<{ path: string; name: string; kind: 'file' }> = [];
+    const names = new Set<string>();
+    for (const file of files) {
+      if (!file || typeof file.path !== 'string' || !file.path.trim() ||
+          typeof file.name !== 'string' || !file.name.trim()) {
+        throw new Error('A selected file is missing its path or filename.');
+      }
+      const cleanName = file.name.split(/[\\/]/).pop()!
+        .replace(/[<>:"/\\|?*\\u0000-\\u001F]/g, '_')
+        .replace(/^\\.+/, '').trim().slice(0, 180);
+      if (!cleanName) throw new Error('A selected file has an invalid filename.');
+      const key = cleanName.toLocaleLowerCase();
+      if (names.has(key)) throw new Error('Two selected files have the same filename: ' + cleanName);
+      names.add(key);
+      const info = await FileSystem.getInfoAsync(file.path);
+      if (!info.exists || info.isDirectory) {
+        throw new Error('The selected file is no longer available: ' + cleanName);
+      }
+      prepared.push({ path: nativePath(file.path), name: cleanName, kind: 'file' });
+    }
     const client = await this.getClient();
-    const result = await client.shareFiles(files.map(file => ({
-      path: nativePath(file.path),
-      name: file.name,
-      kind: 'file' as const,
-    })));
+    const result = await client.shareFiles(prepared);
     return result.acceptedFiles;
   }
 

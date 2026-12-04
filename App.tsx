@@ -98,7 +98,7 @@ export default function App(){
     setP2pStatus('Pairing handshake established · waiting for approval');
    }else if(event.type==='transfer-ready'){
     const files=event.files.filter(file=>file.kind==='file').map(file=>({fileId:file.id,name:file.name,size:file.size}));
-    if(files.some(file=>['elaris-library-manifest.json','elaris-library-manifest.json'].includes(file.name))){
+    if(files.some(file=>['elaris-library-manifest.json','adnan-library-manifest.json'].includes(file.name))){
      setIncomingTransfer({transferId:event.transferId,files});
      setP2pStatus('Incoming library snapshot · ready to receive');
     }else if(files.length){setIncomingPhoneTransfer({transferId:event.transferId,files});setP2pStatus('Incoming phone files · ready to receive');}

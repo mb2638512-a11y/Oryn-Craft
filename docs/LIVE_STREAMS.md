@@ -73,3 +73,18 @@ The first offline transport target is **same-LAN / phone-hotspot TCP**:
 
 Bluetooth is a possible later fallback for small control messages, but its throughput, discovery permissions, and background behavior make it unsuitable as the first bulk sync transport. The first release should target foreground LAN sync and reconnect-on-open; background delivery is not guaranteed.
 
+
+
+## Current prototype scope and safety boundary
+
+The first live-sync adapter uses one shared library journal (`oryn-library-live-v1`) for every Stream Lab on a phone. Therefore, an active subscription currently receives the sender's prompt create/update/favourite/delete events across the library; it does **not** yet isolate events by individual lab, category, collection, or selected prompt. The app now warns the owner and recipient before subscription. Do not use this prototype for a lab that requires narrower data access. Attachment metadata may be present in events, but media bytes are not streamed.
+
+A lab's persistent AlterSend topic allows both phones to rejoin the same rendezvous after disconnection. The background task rejoins saved topics and retries journal batches only when Android/Expo schedules the task and the peer is actually reachable. A lab topic is a rendezvous identifier, not a substitute for peer approval or authorization.
+
+## Verified and unverified
+
+- CI/typecheck and Android APK workflows must pass on the exact latest commit before a build is considered verified.
+- The code path has not yet been tested end-to-end on two physical Android phones.
+- The current AlterSend path still depends on Hyperswarm/DHT connectivity. It is not an offline radio route.
+- Google Nearby Connections has not been integrated into this app's sync protocol. The candidate Expo package currently documents compatibility with Expo SDK 55 / React Native 0.83; this app is Expo SDK 56 / React Native 0.85.3, so it needs compatibility verification before it is adopted.
+- Wi-Fi Direct and Bluetooth sync are not implemented or claimed.

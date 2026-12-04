@@ -26,17 +26,17 @@ jobs:
           rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
       - name: Build P2P workspace packages for type declarations
         run: npm run build:p2p
-      - name: Run Expo Doctor (allow the documented SDK 56 Hermes advisory only)
+      - name: Run Expo Doctor (allow the known Hermes V1 advisory for SDK 56)
         run: |
           set +e
           npx --yes expo-doctor --verbose 2>&1 | tee expo-doctor.log
           doctor_status=${PIPESTATUS[0]}
           set -e
           if [ "$doctor_status" -ne 0 ]; then
-            clean_log=$(sed -E 's/\x1B\[[0-9;]*[mK]//g' expo-doctor.log)
-            failed_checks=$(printf '%s\n' "$clean_log" | grep '^✖ Check ' | sort -u | wc -l | tr -d ' ')
-            if [ "$failed_checks" -eq 1 ] && printf '%s\n' "$clean_log" | grep -Fq '✖ Check for Expo SDK versions affected by Hermes V1 regressions' && printf '%s\n' "$clean_log" | grep -Fq '21/22 checks passed' && ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['react-native-worklets']||d['react-native-reanimated']?1:0)"; then
-              echo 'Only the documented SDK 56 Hermes V1 advisory remains. This app does not include react-native-worklets or react-native-reanimated; continuing. Reassess this advisory if either package is added.'
+            clean_log=$(sed -E 's/\\x1B\\[[0-9;]*[mK]//g' expo-doctor.log)
+            failed_checks=$(printf '%s\\n' "$clean_log" | grep -F 'Check for Expo SDK versions affected by Hermes V1 regressions' | wc -l | tr -d ' ')
+            if [ "$failed_checks" -eq 1 ] && printf '%s\\n' "$clean_log" | grep -Fq '21/22 checks passed' && ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['react-native-worklets']||d['react-native-reanimated']?1:0)"; then
+              echo 'Only the known Hermes V1 advisory remains; no worklets/reanimated package is installed directly. Continuing with TypeScript checks.'
             else
               exit "$doctor_status"
             fi

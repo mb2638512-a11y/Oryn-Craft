@@ -17,6 +17,7 @@ import { libraryP2P, type RendererTransferEvent } from './src/sharing/p2pClient'
 import { appendStreamJournalEvent, ensureStreamJournalSchema } from './src/sharing/streamJournal';
 import { exchangeStreamIdentity, handleIncomingStreamWireMessage } from './src/sharing/streamWire';
 import { syncLibraryWithTrustedPeer } from './src/sharing/streamSyncService';
+import { ensureStreamBackgroundSync } from './src/sharing/backgroundSync';
 import { acceptIncomingStreamInvite, listStreamLabMemberships, saveOutgoingStreamInvite, updateStreamInviteResponse, type StreamLabMembership } from './src/sharing/streamMemberships';
 import { createStreamLab, deleteStreamLab, ensureStreamLabsSchema, listStreamLabs, updateStreamLab, type StreamLab } from './src/sharing/streamLabs';
 import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';
@@ -60,6 +61,7 @@ export default function App(){
  const generatedPrompt=useMemo(()=>usePrompt?usePrompt.body.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g,(_match,key)=>variableValues[key]??`{{${key}}}`): '',[usePrompt,variableValues]);
  const missingVariables=variableNames.filter(name=>!clean(variableValues[name]||''));
 
+ useEffect(()=>{void ensureStreamBackgroundSync();},[]);
  useEffect(()=>{let alive=true;(async()=>{try{
   const d=await SQLite.openDatabaseAsync('adnan-prompts.db');
   await d.execAsync(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS prompts(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,category TEXT NOT NULL DEFAULT 'AI',favorite INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,tags TEXT NOT NULL DEFAULT ''); CREATE TABLE IF NOT EXISTS custom_categories(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS prompt_versions(id INTEGER PRIMARY KEY AUTOINCREMENT,prompt_id INTEGER NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS prompt_tombstones(origin_device TEXT NOT NULL,origin_prompt_id INTEGER NOT NULL,deleted_at TEXT NOT NULL,PRIMARY KEY(origin_device,origin_prompt_id));`);   await ensureStreamJournalSchema(d); await ensureStreamLabsSchema(d); await listStreamLabMemberships(d).then(setStreamMemberships);

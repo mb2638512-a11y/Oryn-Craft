@@ -45,8 +45,14 @@ A stream invitation is not a stream transport. The app must not display a green/
 
 Until that protocol is implemented and tested, the app should label library exchange as **snapshot transfer** and describe Live Streams as **not yet available**. Do not simulate streaming by periodically sending full snapshots; that would be bandwidth-heavy and would not provide reliable event ordering, revocation, or acknowledgements.
 
+## Implemented foundation
+
+The app now initializes a durable SQLite change journal and per-stream/per-recipient acknowledgement cursor table. The journal assigns monotonically increasing local sequence numbers, stable event IDs, schema version 1, bounded payloads, and supports ordered cursor-based replay in batches of up to 500 events. Acknowledgements are monotonic and cannot advance beyond the highest event recorded locally. Prompt create/update, favorite changes, and prompt deletions are recorded by the current UI paths. Imported remote snapshots are not automatically re-journaled, avoiding a basic echo loop.
+
+This is a local persistence foundation only. No transport currently reads the journal and sends events to another device; no receiver inbox, authenticated subscription handshake, owner policy enforcement over a live message channel, or end-to-end two-device convergence test exists yet. The UI must continue to describe sharing as snapshot transfer until those pieces are complete.
+
 ## Current delivery status
-src/sharing/streamPolicy.ts provides validated expiry, pause/resume lifetime handling, revocation and state evaluation as transport-neutral domain logic. It is not yet a network stream, persistent stream manager, QR-link UI, or background sync implementation. Those require the protocol above and tests against two physical Android devices.
+src/sharing/streamPolicy.ts provides validated expiry, pause/resume lifetime handling, revocation and state evaluation as transport-neutral domain logic. src/sharing/streamJournal.ts now provides durable local event journaling and recipient cursors. Neither module is yet a network stream, persistent stream manager, authenticated QR-link UI, or background sync implementation. Those require the protocol above and tests against two physical Android devices.
 
 ## Offline mode (no internet)
 

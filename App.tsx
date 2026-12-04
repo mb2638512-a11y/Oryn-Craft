@@ -243,6 +243,9 @@ export default function App(){
      const identity=(prompt.title+'|'+(prompt.body||'')+'|'+prompt.category).toLowerCase();
      const originDevice=prompt.originDeviceId||sharedImport.manifest.ownerDeviceId;
      const originPrompt=prompt.originPromptId??prompt.id;
+     const remoteUpdatedAt=Date.parse(prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt)||0;
+     const localTombstone=await db.getFirstAsync<{deleted_at:string}>('SELECT deleted_at FROM prompt_tombstones WHERE origin_device=? AND origin_prompt_id=?',originDevice,originPrompt);
+     if(localTombstone){const deletedAt=Date.parse(localTombstone.deleted_at)||0;if(deletedAt>=remoteUpdatedAt){skipped++;continue}await db.runAsync('DELETE FROM prompt_tombstones WHERE origin_device=? AND origin_prompt_id=?',originDevice,originPrompt)}
      const matched=await db.getFirstAsync<{id:number;sync_updated_at:string|null;attachments:string;favorite:number;used_count:number;last_used:string|null;collection:string}>('SELECT id,sync_updated_at,attachments,favorite,used_count,last_used,collection FROM prompts WHERE sync_origin_device=? AND sync_origin_prompt_id=?',originDevice,originPrompt);
      let targetId:number|null=matched?.id??null;
      if(matched){

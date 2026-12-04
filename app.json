@@ -7,7 +7,6 @@
     "userInterfaceStyle": "dark",
     "scheme": [
       "oryn-craft",
-      "oryn-craft",
       "oryn",
       "elaris",
       "adnanprompts"
@@ -34,7 +33,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow ORYN to attach images to your prompts.",
+          "photosPermission": "Allow ORYN Craft to attach images to your prompts.",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -42,7 +41,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow ORYN to scan library connection QR codes.",
+          "cameraPermission": "Allow ORYN Craft to scan library connection QR codes.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

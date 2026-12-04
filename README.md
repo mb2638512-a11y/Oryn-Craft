@@ -23,7 +23,7 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Prompt version history remains stored locally in SQLite
 
 ## Backup limitation
-The JSON backup contains prompt text, categories, collections, tags, favourites, usage metadata and local attachment references. It does **not** embed the actual image/video file bytes. When moving to another phone, media files must be transferred separately; JSON import alone restores prompt text and metadata, not the media files.
+The JSON backup contains prompt text, categories, collections, tags, favourites, usage metadata and prompt version history. It does **not** embed actual image/video file bytes or restore local attachment paths. Imported prompts start without media attachments; transfer media files separately if you need them on another phone.
 
 ## Stack
 - Expo SDK 54, React Native 0.81, React 19 and TypeScript
@@ -48,7 +48,7 @@ eas build:configure
 eas build --platform android --profile preview
 ```
 
-An EAS account is needed for cloud APK builds. A local Android build can also be configured with the Android SDK and Gradle.
+An EAS account is needed for cloud EAS builds. The repository also has a GitHub Actions Android build workflow that creates an installable **debug APK** without an EAS token. Push to `main` or manually run **Android APK** from the Actions tab, then download the `adnan-prompt-library-debug-apk` artifact. This debug build is for device testing and is not a Play Store release-signed build.
 
 ## Verification status
-The source updates are committed to GitHub. The GitHub Actions TypeScript workflow has passed for the latest application-code commit. No APK has been generated and no physical-device or runtime test has yet been completed. On-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions, fullscreen image viewing, local video playback and file cleanup. Video playback uses `expo-video`; the JSON backup does not include the actual media file bytes.
+The source updates are committed to GitHub. GitHub Actions validates Expo configuration, TypeScript and the Android JavaScript bundle. A separate Android APK workflow builds an installable debug APK artifact on pushes to `main`. No physical-device or runtime test has yet been completed. On-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions, fullscreen image viewing, local video playback and file cleanup. Video playback uses `expo-video`; the JSON backup does not include the actual media file bytes.

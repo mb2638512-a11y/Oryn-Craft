@@ -143,7 +143,7 @@ export default function App(){
       return;
      }
      const handled=await handleIncomingStreamWireMessage(db,localDeviceId,peerKey,event,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
-     if(handled){await refresh();setP2pStatus('Stream event committed or acknowledgement received');if(incoming?.kind==='sync-envelope')void syncLibraryWithTrustedPeer(db,localDeviceId,String(peerKey===null?'':(await db.getFirstAsync<{remote_device_id:string}>('SELECT remote_device_id FROM stream_peer_bindings WHERE peer_public_key=?',peerKey.toLowerCase()))?.remote_device_id||''),peerKey,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload)).catch(()=>{});}
+     if(handled){await refresh();setP2pStatus('Stream event committed or acknowledgement received');}
     })().catch(error=>{setP2pStatus(error instanceof Error?error.message:'Stream message could not be processed.');});
    }else if(event.type==='error'){
     setP2pStatus('Connection error · '+event.message);

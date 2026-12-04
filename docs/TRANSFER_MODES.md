@@ -1,7 +1,7 @@
 # Transfer modes and Library Streams boundary
 
 ## Product boundary
-- Library Live Streams are exclusively for the Adnan Prompt Library database: prompts, categories, collections, versions, permitted metadata and tombstones.
+- Library Live Streams are exclusively for the Elaris database: prompts, categories, collections, versions, permitted metadata and tombstones.
 - A stream cannot enumerate or watch Android shared storage, camera roll, downloads, documents, or arbitrary phone files.
 - AlterSend File Transfer is a separate feature for arbitrary files and media. It uses AlterSend's file offers/downloads and does not create a library subscription.
 
@@ -17,8 +17,8 @@
 - Before releasing, validate send/receive in both directions between two physical Android devices, including mixed incoming transfers, large files, pause/resume, disconnect/reconnect and duplicate filenames.
 
 
-## Adnan Workspace on the receiving phone
-- Phone-file transfers are stored under the app's private on-device `Adnan Workspace/` directory, not a temporary cache folder.
+## Elaris Workspace on the receiving phone
+- Phone-file transfers are stored under the app's private on-device `Elaris Workspace/` directory, not a temporary cache folder.
 - Incoming files are automatically sorted by extension into `Documents`, `Images`, `Videos`, `Audio`, `Archives`, `Code`, or `Other`. The workspace also provisions `Inbox`, `Projects`, `Backups`, `Exports`, and `Library Transfers`.
 - The app includes a Workspace browser in Settings so users can list received files and open/share them with compatible phone apps.
 - The existing prompt database remains in Expo SQLite app storage; prompt attachments remain in the app's managed media directory. The workspace is the durable home for ordinary received files and separate library-transfer staging.

@@ -14,6 +14,7 @@ import QRCode from 'react-native-qrcode-svg';
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { libraryP2P, type RendererTransferEvent } from './src/sharing/p2pClient';
 import { appendStreamJournalEvent, ensureStreamJournalSchema } from './src/sharing/streamJournal';
+import { handleIncomingStreamWireMessage } from './src/sharing/streamWire';
 import { createStreamLab, deleteStreamLab, ensureStreamLabsSchema, listStreamLabs, updateStreamLab, type StreamLab } from './src/sharing/streamLabs';
 import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';
 import type { SharePermission, ShareScope, SharedLibraryManifest, SharedPromptRecord } from './src/sharing/types';
@@ -105,12 +106,23 @@ export default function App(){
      setIncomingTransfer({transferId:event.transferId,files});
      setP2pStatus('Incoming library snapshot · ready to receive');
     }else if(files.length){setIncomingPhoneTransfer({transferId:event.transferId,files});setP2pStatus('Incoming phone files · ready to receive');}
+   }else if(event.type==='oryn-stream-message'){
+    void (async()=>{
+     const peerKey=event.peer;
+     if(!db||!peerKey)throw new Error('Stream message arrived without a database or authenticated peer identity.');
+     const trusted=await libraryP2P.rememberedDevices();
+     if(!trusted.some(peer=>peer.remoteDevicePubkey.toLowerCase()===peerKey.toLowerCase()&&!peer.blocked))throw new Error('Stream message rejected: sender is not a trusted paired device.');
+     let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
+     if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
+     const handled=await handleIncomingStreamWireMessage(db,localDeviceId,peerKey,event,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
+     if(handled){await refresh();setP2pStatus('Stream event committed or acknowledgement received');}
+    })().catch(error=>{setP2pStatus(error instanceof Error?error.message:'Stream message could not be processed.');});
    }else if(event.type==='error'){
     setP2pStatus('Connection error · '+event.message);
    }
   });
   return unsubscribe;
- },[]);
+ },[db]);
 
  async function openQrScanner(target:'share'|'pair'='share'){setScanTarget(target);const permission=cameraPermission?.granted?cameraPermission:await requestCameraPermission();if(permission.granted)setScanOpen(true);else Alert.alert('Camera permission required','Allow camera access to scan a library connection QR code.');}
 

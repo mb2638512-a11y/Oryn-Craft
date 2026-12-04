@@ -28,7 +28,7 @@ if (!TaskManager.isTaskDefined(ORYN_STREAM_BACKGROUND_TASK)) {
             let timer: ReturnType<typeof setTimeout>;
             const finish = () => { if (done) return; done = true; unsubscribe(); clearTimeout(timer); resolve(); };
             unsubscribe = libraryP2P.onEvent(event => {
-              if (event.type === 'status' && event.state === 'peer-connected') finish();
+              if (event.type === 'status' && event.state === 'peer-connected' && event.peer?.toLowerCase() === member.peerPublicKey.toLowerCase()) finish();
             });
             timer = setTimeout(finish, 12_000);
           });

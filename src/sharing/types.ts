@@ -59,6 +59,8 @@ export interface SharedPromptAttachment {
   mediaType: 'image' | 'video' | 'other';
   size?: number;
   sha256?: string;
+  /** Filename used by the AlterSend transfer offer; never a local absolute path. */
+  transferName?: string;
 }
 
 export interface SharedPromptRecord {

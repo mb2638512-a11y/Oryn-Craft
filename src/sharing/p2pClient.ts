@@ -150,6 +150,15 @@ class LibraryP2PClient {
     if (!documentRoot) throw new Error('App document storage is unavailable.');
     const root = documentRoot + 'connected-library-inbox/';
     await ensureDirectory(root);
+    // Treat every filename received from a peer as untrusted input. The transfer
+    // engine writes to these paths, so reject separators, traversal and odd names.
+    for (const file of files) {
+      if (!file.name || file.name.length > 180 || file.name === '.' || file.name === '..' ||
+          !/^[a-z0-9][a-z0-9._-]*$/i.test(file.name) || file.name.includes('..') ||
+          !Number.isSafeInteger(file.size) || file.size < 0 || file.size > 512 * 1024 * 1024) {
+        throw new Error('The peer offered an unsafe filename or unsupported file size.');
+      }
+    }
     const result = await client.downloadFiles(files.map(file => ({
       transferId,
       fileId: file.fileId,

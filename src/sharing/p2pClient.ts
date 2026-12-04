@@ -151,7 +151,7 @@ class LibraryP2PClient {
     const root = this.workspaceRoot();
     const documentRoot = FileSystem.documentDirectory;
     if (documentRoot) {
-      const legacyRoots = [documentRoot + 'ORYN Workspace/', documentRoot + 'Adnan Workspace/'];
+      const legacyRoots = [documentRoot + 'ORYN Craft Workspace/', documentRoot + 'Adnan Workspace/'];
       const currentInfo = await FileSystem.getInfoAsync(root);
       if (!currentInfo.exists) {
         for (const legacyRoot of legacyRoots) {

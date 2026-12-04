@@ -19,7 +19,7 @@ import { exchangeStreamIdentity, handleIncomingStreamWireMessage } from './src/s
 import { syncLibraryWithTrustedPeer } from './src/sharing/streamSyncService';
 import { ensureStreamBackgroundSync } from './src/sharing/backgroundSync';
 import { acceptNearbyConnection, addNearbyListener, decodeNearbyMessage, nearbyPeerForEndpoint, registerNearbyTrustedPeer, rejectNearbyConnection, requestNearbyConnection, requestNearbyPermissions, sendNearbyMessage, startNearbyAdvertising, startNearbyDiscovery, stopNearbyAll, unregisterNearbyEndpoint } from './src/sharing/nearbyTransport';
-import { acceptIncomingStreamInvite, listStreamLabMemberships, saveOutgoingStreamInvite, updateStreamInviteResponse, type StreamLabMembership } from './src/sharing/streamMemberships';
+import { acceptIncomingStreamInvite, listStreamLabMemberships, saveOutgoingStreamInvite, updateStreamInviteResponse, revokeStreamLabMembership, type StreamLabMembership } from './src/sharing/streamMemberships';
 import { createStreamLab, deleteStreamLab, ensureStreamLabsSchema, listStreamLabs, updateStreamLab, type StreamLab } from './src/sharing/streamLabs';
 import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';
 import type { SharePermission, ShareScope, SharedLibraryManifest, SharedPromptRecord } from './src/sharing/types';
@@ -134,6 +134,13 @@ export default function App(){
        {text:'Decline',style:'cancel',onPress:()=>libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:false,deviceId:localDeviceId})).catch(()=>{})},
        {text:'Accept subscription',onPress:async()=>{try{if(typeof incoming.topic!=='string'||!/^([0-9a-f]{64})$/.test(incoming.topic))throw new Error('Invitation is missing its reconnect topic.');await acceptIncomingStreamInvite(db,lab,ownerDeviceId,localDeviceId,peerKey,incoming.topic);await libraryP2P.connectWithCode(incoming.topic);await libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:true,deviceId:localDeviceId}));setStreamMemberships(await listStreamLabMemberships(db));setStreamLabs(await listStreamLabs(db));setP2pStatus('Stream Lab subscription active');}catch(error){setP2pStatus(error instanceof Error?error.message:'Could not accept Stream Lab invitation.');}}}
       ]);
+      return;
+     }
+     if(incoming?.kind==='stream-revoke'){
+      if(typeof incoming.labId!=='string'||typeof incoming.deviceId!=='string')throw new Error('Stream revocation message is malformed.');
+      await revokeStreamLabMembership(db,incoming.labId,incoming.deviceId,peerKey);
+      setStreamMemberships(await listStreamLabMemberships(db));
+      setStreamSyncStatus('Stream Lab access revoked by the owner');
       return;
      }
      if(incoming?.kind==='stream-invite-response'){
@@ -599,6 +606,24 @@ async function applyImport(skipDuplicates:boolean){
   }catch(error){const message=error instanceof Error?error.message:'Stream sync failed.';setStreamSyncStatus(message);Alert.alert('Stream sync pending',message);}
   finally{setP2pBusy(false);}
  }
+ async function revokeStreamLabDevice(lab:StreamLab,device:any){
+  if(!db)return;
+  const peerKey=String(device.remoteDevicePubkey||'').toLowerCase();
+  const member=streamMemberships.find(item=>item.labId===lab.id&&item.peerPublicKey===peerKey&&item.status==='active');
+  if(!member)return;
+  Alert.alert(member.role==='owner'?'Revoke subscriber access?':'Leave Stream Lab?',`Stop sharing “${lab.name}” with this trusted phone?`,[
+   {text:'Cancel',style:'cancel'},
+   {text:member.role==='owner'?'Revoke access':'Leave lab',style:'destructive',onPress:async()=>{
+    try{
+     const localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
+     if(localDeviceId)await sendStreamPayload(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-revoke',labId:lab.id,deviceId:localDeviceId}));
+    }catch{}
+    await revokeStreamLabMembership(db,lab.id,member.remoteDeviceId,peerKey);
+    setStreamMemberships(await listStreamLabMemberships(db));
+    setStreamSyncStatus('Stream Lab access revoked on this phone');
+   }}
+  ]);
+ }
  async function inviteDeviceToStreamLab(lab:StreamLab,device:any){
   if(!db)return;
   setP2pBusy(true);setStreamSyncStatus('Preparing trusted-device invitation…');
@@ -725,7 +750,7 @@ async function saveStreamLab(){if(!db)return;try{if(editingStreamLabId){await up
     <Pressable disabled={!streamLabName.trim()} onPress={saveStreamLab} style={[s.saveBtn,{marginTop:12,opacity:streamLabName.trim()?1:0.45}]}><Text style={s.saveText}>{editingStreamLabId?'Save Stream Lab changes':'＋ Create Stream Lab'}</Text></Pressable>
     {editingStreamLabId?<Pressable onPress={()=>{setEditingStreamLabId(null);setStreamLabName('');setStreamLabDescription('')}} style={{padding:10,alignItems:'center'}}><Text style={s.actionDesc}>Cancel editing</Text></Pressable>:null}
     <Text style={[s.fieldLabel,{marginTop:18}]}>SAVED STREAM LABS · {streamLabs.length}</Text>
-    {streamLabs.length?streamLabs.map(lab=><View key={lab.id} style={{padding:13,marginBottom:9,borderRadius:12,backgroundColor:C.panel,borderWidth:1,borderColor:C.line}}><Text style={s.actionTitle}>{lab.name}</Text><Text style={[s.actionDesc,{marginTop:5}]}>{lab.description||'No description added.'}</Text><Text style={[s.actionDesc,{fontSize:9,marginTop:7}]}>CREATED {new Date(lab.createdAt).toLocaleDateString()}</Text>{pairedDevices.filter(device=>!device.blocked).map(device=>{const member=streamMemberships.find(item=>item.labId===lab.id&&item.peerPublicKey===String(device.remoteDevicePubkey).toLowerCase()&&(item.role==='owner'||item.role==='subscriber'));return <View key={device.remoteDevicePubkey}><Text style={[s.actionDesc,{marginTop:8}]}>{device.displayName||'Trusted phone'} · {member?.status||'not subscribed'}</Text>{member?.status==='active'?<Pressable disabled={p2pBusy} onPress={()=>syncStreamLabWithDevice(lab,device)} style={[s.aiCopyOnlyBtn,{marginTop:5,alignItems:'center',opacity:p2pBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>↔ Sync with {device.displayName||'trusted phone'}</Text></Pressable>:<Pressable disabled={p2pBusy} onPress={()=>Alert.alert('Invite trusted phone?',`“${lab.name}” shares only prompt changes matching its saved scope: ${lab.scopeKind==='all'?'all prompts':lab.scopeKind+' '+lab.scopeValue}. Media files are not transferred by this live stream. Continue?`,[{text:'Cancel',style:'cancel'},{text:'Send invitation',onPress:()=>inviteDeviceToStreamLab(lab,device)}])} style={[s.aiCopyOnlyBtn,{marginTop:5,alignItems:'center',opacity:p2pBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>＋ Invite {device.displayName||'trusted phone'}</Text></Pressable>}</View>})}<View style={{flexDirection:'row',gap:18,marginTop:10}}><Pressable onPress={()=>editStreamLab(lab)}><Text style={{fontSize:10,color:C.purple,fontWeight:'900'}}>Edit</Text></Pressable><Pressable onPress={()=>Alert.alert('Delete Stream Lab?',`Delete “${lab.name}”?`,[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>removeStreamLab(lab.id)}])}><Text style={{fontSize:10,color:C.red,fontWeight:'900'}}>Delete</Text></Pressable></View></View>):<Text style={s.actionDesc}>No Stream Labs yet. Create your first one above.</Text>}
+    {streamLabs.length?streamLabs.map(lab=><View key={lab.id} style={{padding:13,marginBottom:9,borderRadius:12,backgroundColor:C.panel,borderWidth:1,borderColor:C.line}}><Text style={s.actionTitle}>{lab.name}</Text><Text style={[s.actionDesc,{marginTop:5}]}>{lab.description||'No description added.'}</Text><Text style={[s.actionDesc,{fontSize:9,marginTop:7}]}>CREATED {new Date(lab.createdAt).toLocaleDateString()}</Text>{pairedDevices.filter(device=>!device.blocked).map(device=>{const member=streamMemberships.find(item=>item.labId===lab.id&&item.peerPublicKey===String(device.remoteDevicePubkey).toLowerCase()&&(item.role==='owner'||item.role==='subscriber'));return <View key={device.remoteDevicePubkey}><Text style={[s.actionDesc,{marginTop:8}]}>{device.displayName||'Trusted phone'} · {member?.status||'not subscribed'}</Text>{member?.status==='active'?<Pressable disabled={p2pBusy} onPress={()=>syncStreamLabWithDevice(lab,device)} style={[s.aiCopyOnlyBtn,{marginTop:5,alignItems:'center',opacity:p2pBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>↔ Sync with {device.displayName||'trusted phone'}</Text></Pressable><Pressable onPress={()=>revokeStreamLabDevice(lab,device)} style={{padding:8,alignSelf:'flex-start'}}><Text style={{fontSize:9,color:C.red,fontWeight:'900'}}>{member?.role==='owner'?'Revoke access':'Leave lab'}</Text></Pressable>:<Pressable disabled={p2pBusy} onPress={()=>Alert.alert('Invite trusted phone?',`“${lab.name}” shares only prompt changes matching its saved scope: ${lab.scopeKind==='all'?'all prompts':lab.scopeKind+' '+lab.scopeValue}. Media files are not transferred by this live stream. Continue?`,[{text:'Cancel',style:'cancel'},{text:'Send invitation',onPress:()=>inviteDeviceToStreamLab(lab,device)}])} style={[s.aiCopyOnlyBtn,{marginTop:5,alignItems:'center',opacity:p2pBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>＋ Invite {device.displayName||'trusted phone'}</Text></Pressable>}</View>})}<View style={{flexDirection:'row',gap:18,marginTop:10}}><Pressable onPress={()=>editStreamLab(lab)}><Text style={{fontSize:10,color:C.purple,fontWeight:'900'}}>Edit</Text></Pressable><Pressable onPress={()=>Alert.alert('Delete Stream Lab?',`Delete “${lab.name}”?`,[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>removeStreamLab(lab.id)}])}><Text style={{fontSize:10,color:C.red,fontWeight:'900'}}>Delete</Text></Pressable></View></View>):<Text style={s.actionDesc}>No Stream Labs yet. Create your first one above.</Text>}
     <View style={{padding:11,marginTop:8,borderRadius:12,backgroundColor:C.panel2}}><Text style={s.actionTitle}>Sync status</Text><Text style={s.actionDesc}>Each trusted phone has its own durable journal cursor. The sender advances that cursor only after the receiver commits the batch and returns an ACK. This first live-sync layer transfers prompt text and metadata; attachments and full background delivery are not included yet.</Text></View>
    </>:connectMode==='join'?<>
     <Text style={s.actionTitle}>Join another phone's library share</Text><Text style={s.actionDesc}>Enter the join code from the owner's screen or scan their QR.</Text>

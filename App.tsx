@@ -120,6 +120,12 @@ export default function App(){
      let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
      if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
      let incoming:any=null;try{incoming=JSON.parse(event.payload)}catch{}
+     if(incoming?.kind==='sync-envelope'){
+      const envelope=incoming.envelope;
+      if(!envelope||typeof envelope.streamId!=='string'||typeof envelope.senderDeviceId!=='string')throw new Error('Sync envelope identity is incomplete.');
+      const subscription=await db.getFirstAsync<{lab_id:string}>('SELECT lab_id FROM stream_lab_memberships WHERE lab_id=? AND remote_device_id=? AND peer_public_key=? AND status=\'active\' LIMIT 1',envelope.streamId,envelope.senderDeviceId,peerKey.toLowerCase());
+      if(!subscription)throw new Error('Stream data rejected: this trusted phone has no active subscription for this Stream Lab.');
+     }
      if(incoming?.kind==='stream-invite'){
       const lab=incoming.lab,ownerDeviceId=String(incoming.ownerDeviceId||''),requestId=String(incoming.requestId||'');
       if(!lab||typeof lab.id!=='string'||typeof lab.name!=='string'||typeof lab.description!=='string'||!['all','category','collection'].includes(lab.scopeKind)||typeof lab.scopeValue!=='string'||!ownerDeviceId||!requestId)throw new Error('Stream invitation is malformed.');
@@ -522,6 +528,13 @@ async function applyImport(skipDuplicates:boolean){
    const peerKey=String(device.remoteDevicePubkey||'').toLowerCase();
    const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
    const existingMemberships=await listStreamLabMemberships(db);let topic=existingMemberships.find(item=>item.labId===lab.id&&item.topic)?.topic||'';if(!topic)topic=await libraryP2P.createShareCode();else await libraryP2P.connectWithCode(topic);
+   const existingPrompts=await db.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id ASC');
+   for(const prompt of existingPrompts){
+    const inScope=lab.scopeKind==='all'||(lab.scopeKind==='category'&&prompt.category===lab.scopeValue)||(lab.scopeKind==='collection'&&(prompt.collection||'')===lab.scopeValue);
+    if(!inScope)continue;
+    let mediaMeta:Array<{name:string;type:string}>=[];try{mediaMeta=JSON.parse(prompt.attachments||'[]').map((item:any)=>({name:String(item.name||'').slice(0,180),type:String(item.type||'other')}))}catch{}
+    await appendStreamJournalEvent(db,{streamId:lab.id,originDeviceId:localDeviceId,entityId:String(prompt.id),operation:'upsert',payload:{title:prompt.title,body:prompt.body,category:prompt.category,tags:prompt.tags||'',collection:prompt.collection||'',favorite:!!prompt.favorite,attachments:mediaMeta,updatedAt:prompt.sync_updated_at||prompt.created_at||new Date().toISOString()}});
+   }
    const requestId=Crypto.randomUUID();
    await saveOutgoingStreamInvite(db,lab,localDeviceId,remoteDeviceId,peerKey,topic);
    const sent=await libraryP2P.sendStreamMessage(peerKey,requestId,JSON.stringify({kind:'stream-invite',requestId,lab:{id:lab.id,name:lab.name,description:lab.description,scopeKind:lab.scopeKind,scopeValue:lab.scopeValue},ownerDeviceId:localDeviceId,topic}));

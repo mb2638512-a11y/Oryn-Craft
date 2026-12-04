@@ -34,5 +34,16 @@ Implement a dedicated, authenticated control/data protocol before enabling the U
 ## Link and expiry semantics
 A never-expiring invitation means the owner's access policy has no expiry. It does not guarantee that a phone is reachable forever. Direct P2P streams require the owner device to be online and reachable; a relay/cloud host would be a separate infrastructure dependency. Revoking the stream invalidates the invitation/policy even if the URL remains in a recipient's history.
 
+## What must exist before a stream can be sent or viewed as live
+
+A stream invitation is not a stream transport. The app must not display a green/live/connected state merely because a QR code was created or a P2P file peer connected. A working send/see flow needs all of the following:
+- A persistent stream record on the owner device, with a generated share ID, policy revision, expiry, scope, and permissions.
+- An authenticated receiver invitation and explicit owner approval; receiver screen must show owner identity and granted capabilities before subscription.
+- A durable SQLite change journal and a message channel in the encrypted peer session. File offers alone cannot carry prompt updates, pause/revoke commands, acknowledgements, or cursor replay.
+- Receiver-side stream inbox with event history, last successful sync, reconnect state, and a clear separation between viewing and importing.
+- Tests for create, invite, subscribe, update, pause, resume, revoke, expiry, offline reconnect, replay, duplicate event delivery, and two-device data convergence.
+
+Until that protocol is implemented and tested, the app should label library exchange as **snapshot transfer** and describe Live Streams as **not yet available**. Do not simulate streaming by periodically sending full snapshots; that would be bandwidth-heavy and would not provide reliable event ordering, revocation, or acknowledgements.
+
 ## Current delivery status
 src/sharing/streamPolicy.ts provides validated expiry, pause/resume lifetime handling, revocation and state evaluation as transport-neutral domain logic. It is not yet a network stream, persistent stream manager, QR-link UI, or background sync implementation. Those require the protocol above and tests against two physical Android devices.

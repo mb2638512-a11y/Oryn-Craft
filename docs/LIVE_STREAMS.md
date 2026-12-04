@@ -88,3 +88,36 @@ A lab's persistent AlterSend topic allows both phones to rejoin the same rendezv
 - The current AlterSend path still depends on Hyperswarm/DHT connectivity. It is not an offline radio route.
 - Google Nearby Connections has not been integrated into this app's sync protocol. The candidate Expo package currently documents compatibility with Expo SDK 55 / React Native 0.83; this app is Expo SDK 56 / React Native 0.85.3, so it needs compatibility verification before it is adopted.
 - Wi-Fi Direct and Bluetooth sync are not implemented or claimed.
+
+
+## Per-lab data isolation (implemented in the current branch)
+
+- Each Stream Lab stores a scope: all prompts, one category, or one collection. New labs default to one category ("AI"), not the full library.
+- The sender writes events into a separate journal stream for each matching lab. Sequence numbers and durable ACK cursors are independent per lab and peer.
+- Existing prompts in the selected scope are seeded into that lab journal when an invitation is created, so a new subscriber receives an initial scoped snapshot.
+- The receiver checks every event against its locally stored lab scope before applying it. The app also checks that the sender has an active membership for that exact lab and trusted peer key.
+- Legacy unscoped journal rows are not read by the new stream engine. They are retained locally but are not sent through Stream Labs.
+- Attachments/media bytes are still not included in live journal events.
+
+## Nearby Connections implementation
+
+A local Android Expo module wraps Google Play services Nearby Connections 19.5.1. It supports advertising, discovery, endpoint requests, two-sided acceptance, verification digits, byte payloads and disconnect handling. The Stream Lab screen can start Nearby discovery and connect to a previously trusted ORYN phone. After the Nearby connection is accepted, both devices exchange their stable ORYN device IDs and compare them with the already-paired public-key binding before enabling sync. The sync engine now chooses an authenticated AlterSend internet session first and Nearby Connections as the fallback.
+
+Nearby Connections abstracts the underlying Bluetooth/BLE and Wi-Fi radio selection. It is not a separate raw Wi-Fi Direct implementation; do not label the route as "Wi-Fi Direct" unless a dedicated Wi-Fi P2P adapter is later added. Android 16-era behavior also requires users to enable Wi-Fi/Bluetooth manually when the system asks; the API no longer silently enables radios.
+
+## Background retry
+
+Foreground retry is triggered by app resume, network recovery, peer reconnect and a 60-second foreground interval. Android scheduled retry uses Expo BackgroundTask/WorkManager with a 15-minute minimum interval. The OS may defer or skip a task due to battery, network, app-standby or vendor policy. It is best-effort retry, not an always-on background service or guaranteed instant delivery.
+
+## Device test checklist (must be run on two physical Android phones)
+
+1. Pair both phones through the existing trusted-device flow and create a Stream Lab scoped to one category.
+2. Add prompts in the allowed category and a different category; invite and accept the second phone. Confirm only the allowed category appears.
+3. Attempt to send a forged/out-of-scope event and verify receiver rejection with no database mutation or ACK.
+4. Test category rename/change, collection scope, deletion tombstones, lost ACK, duplicate replay and contiguous cursor recovery.
+5. Disable internet on both phones, enable Wi-Fi/Bluetooth manually, start Nearby discovery on both, compare the verification digits, accept the trusted identity and sync.
+6. Disconnect during a batch, reconnect, and confirm the journal resumes from the last durable ACK without duplicates.
+7. Force-stop/reboot, then test foreground resume and WorkManager retry. Record Android version, device model, radio state and logs.
+8. Repeat on at least one Android 12/13/14/15/16 device pair where available.
+
+No physical two-phone test result is claimed by this commit. A successful APK build only proves compilation and packaging, not radio interoperability or end-to-end convergence.

@@ -5,6 +5,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
+import * as SecureStore from 'expo-secure-store';
+import * as Crypto from 'expo-crypto';
 import * as Clipboard from 'expo-clipboard';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -14,7 +16,7 @@ import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing
 import type { SharePermission, ShareScope, SharedLibraryManifest, SharedPromptRecord } from './src/sharing/types';
 
 type Attachment = { uri:string; name:string; type:'image'|'video' };
-type Prompt = { id:number; title:string; body:string; category:string; tags:string; favorite:number; created_at:string; attachments:string; collection?:string; used_count?:number; last_used?:string };
+type Prompt = { id:number; title:string; body:string; category:string; tags:string; favorite:number; created_at:string; attachments:string; collection?:string; used_count?:number; last_used?:string; sync_origin_device?:string; sync_origin_prompt_id?:number; sync_updated_at?:string };
 type PromptVersion = { id:number; prompt_id:number; title:string; body:string; category:string; tags:string; created_at:string };
 function MediaViewer({media,onClose}:{media:Attachment|null;onClose:()=>void}){const player=useVideoPlayer(null);useEffect(()=>{let active=true;if(media?.type==='video'){player.replaceAsync(media.uri).then(()=>{if(active)player.play()}).catch(()=>{})}else{player.pause()}return()=>{active=false;player.pause()}},[media?.uri,media?.type,player]);return <Modal visible={!!media} animationType="fade" transparent onRequestClose={onClose}><View style={s.viewerShade}><View style={s.viewerHeader}><Text style={s.viewerTitle} numberOfLines={1}>{media?.name||'Attachment'}</Text><Pressable onPress={onClose} style={s.closeBtn}><Text style={s.closeTxt}>×</Text></Pressable></View>{media?.type==='image'?<Image source={{uri:media.uri}} style={s.viewerImage} resizeMode="contain"/>:media?.type==='video'?<VideoView player={player} style={s.viewerVideo} nativeControls fullscreenOptions={{enable:true}} contentFit="contain"/>:null}</View></Modal>}
 const defaultCategories=['All','Coding','AI','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
@@ -40,6 +42,8 @@ export default function App(){
  const [incomingTransfer,setIncomingTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null),[transferProgress,setTransferProgress]=useState<{fileId:string;file:string;bytes:number;total:number;paused:boolean;pausable:boolean}|null>(null);
  const [sharedImport,setSharedImport]=useState<{manifest:SharedLibraryManifest;mediaByName:Record<string,string>}|null>(null),[sharedImportIds,setSharedImportIds]=useState<number[]>([]);
  const [sharedCategoryFilter,setSharedCategoryFilter]=useState('All'),[sharedCollectionFilter,setSharedCollectionFilter]=useState('All'),[sharedIncludeMedia,setSharedIncludeMedia]=useState(true),[sharedIncludeHistory,setSharedIncludeHistory]=useState(true),[sharedPromptPreview,setSharedPromptPreview]=useState<SharedPromptRecord|null>(null);
+ const [syncConflictMode,setSyncConflictMode]=useState<'newer-wins'|'keep-local'|'remote-wins'|'add-only'>('newer-wins');
+ const [syncIncludeFavorites,setSyncIncludeFavorites]=useState(true),[syncIncludeUsage,setSyncIncludeUsage]=useState(true),[syncIncludeCategories,setSyncIncludeCategories]=useState(true),[syncIncludeCollections,setSyncIncludeCollections]=useState(true);
  const categories=useMemo(()=>[...defaultCategories,...customCategories.filter(x=>!defaultCategories.includes(x))],[customCategories]);
  const getAttachments=(p?:Prompt|null):Attachment[]=>{try{return p?.attachments?JSON.parse(p.attachments):[]}catch{return[]}};
  const variableNames=useMemo(()=>usePrompt?Array.from(new Set(Array.from(usePrompt.body.matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1]))):[],[usePrompt]);
@@ -55,6 +59,10 @@ export default function App(){
   if(!cols.some(x=>x.name==='used_count')) await d.execAsync('ALTER TABLE prompts ADD COLUMN used_count INTEGER NOT NULL DEFAULT 0');
   if(!cols.some(x=>x.name==='last_used')) await d.execAsync('ALTER TABLE prompts ADD COLUMN last_used TEXT');
   if(!cols.some(x=>x.name==='collection')) await d.execAsync("ALTER TABLE prompts ADD COLUMN collection TEXT NOT NULL DEFAULT ''");
+  if(!cols.some(x=>x.name==='sync_origin_device')) await d.execAsync('ALTER TABLE prompts ADD COLUMN sync_origin_device TEXT');
+  if(!cols.some(x=>x.name==='sync_origin_prompt_id')) await d.execAsync('ALTER TABLE prompts ADD COLUMN sync_origin_prompt_id INTEGER');
+  if(!cols.some(x=>x.name==='sync_updated_at')) await d.execAsync('ALTER TABLE prompts ADD COLUMN sync_updated_at TEXT');
+  await d.execAsync('CREATE UNIQUE INDEX IF NOT EXISTS idx_prompts_sync_origin ON prompts(sync_origin_device,sync_origin_prompt_id) WHERE sync_origin_device IS NOT NULL AND sync_origin_prompt_id IS NOT NULL');
   const savedCats=await d.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');
   const savedCollections=await d.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');
   const count=await d.getFirstAsync<{count:number}>('SELECT COUNT(*) count FROM prompts');
@@ -164,7 +172,10 @@ export default function App(){
   if(selectedIds.length===0&&prompts.length>10000){Alert.alert('Too many prompts','Select a smaller group before sharing.');return}
   setP2pBusy(true);
   try{
-   const chosen=prompts.filter(prompt=>shareScope==='selected'?selectedIds.includes(prompt.id):shareScope==='category'?prompt.category===shareCategory:shareScope==='collection'?prompt.collection===shareCollection:true);
+   let deviceId=await SecureStore.getItemAsync('adnan.library.device.id');if(!deviceId){deviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',deviceId)}
+   const localRows=await db!.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id');
+   for(const row of localRows)if(!row.sync_origin_device||!row.sync_origin_prompt_id){await db!.runAsync('UPDATE prompts SET sync_origin_device=?,sync_origin_prompt_id=?,sync_updated_at=COALESCE(sync_updated_at,created_at) WHERE id=?',deviceId,row.id,row.id)}
+   const chosen=localRows.filter(prompt=>shareScope==='selected'?selectedIds.includes(prompt.id):shareScope==='category'?prompt.category===shareCategory:shareScope==='collection'?prompt.collection===shareCollection:true);
    if(!chosen.length)throw new Error('This sharing scope is empty. Choose another scope or add prompts first.');
    const scope:ShareScope=shareScope==='selected'?{kind:'selected',promptIds:chosen.map(prompt=>prompt.id)}:shareScope==='category'?{kind:'categories',categories:[shareCategory]}:shareScope==='collection'?{kind:'collections',collections:[shareCollection]}:{kind:'all'};
    const permissions:SharePermission[]=['view_library','view_prompt_content'];
@@ -182,9 +193,9 @@ export default function App(){
      return {id:`${prompt.id}-${index}`,name:media.name,mediaType:media.type,size:undefined,transferName};
     });
     const history=shareAllowHistory&&db?await db.getAllAsync<PromptVersion>('SELECT * FROM prompt_versions WHERE prompt_id=? ORDER BY id DESC',prompt.id):[];
-    records.push({id:prompt.id,title:prompt.title,body:prompt.body,category:prompt.category,tags:parseTags(prompt.tags||''),collection:prompt.collection||undefined,createdAt:prompt.created_at,updatedAt:prompt.last_used||undefined,attachments:sharedAttachments,versions:shareAllowHistory?history.map(version=>({title:version.title,body:version.body,category:version.category,tags:parseTags(version.tags||''),createdAt:version.created_at})):undefined});
+    records.push({id:prompt.id,title:prompt.title,body:prompt.body,category:prompt.category,tags:parseTags(prompt.tags||''),collection:prompt.collection||undefined,createdAt:prompt.created_at,updatedAt:prompt.sync_updated_at||prompt.created_at,originDeviceId:prompt.sync_origin_device||deviceId,originPromptId:prompt.sync_origin_prompt_id||prompt.id,syncUpdatedAt:prompt.sync_updated_at||prompt.created_at,favorite:syncIncludeFavorites?!!prompt.favorite:undefined,usedCount:syncIncludeUsage?(prompt.used_count||0):undefined,lastUsed:syncIncludeUsage?(prompt.last_used||undefined):undefined,attachments:sharedAttachments,versions:shareAllowHistory?history.map(version=>({title:version.title,body:version.body,category:version.category,tags:parseTags(version.tags||''),createdAt:version.created_at})):undefined});
    }
-   const base:SharedLibraryManifest={protocol:'adnan-library-share',protocolVersion:1,shareId:`share-${Date.now()}`,ownerDeviceId:'adnan-local-device',libraryName:'Adnan Prompt Library',createdAt:new Date().toISOString(),scope,permissions,prompts:records,totalAttachments:records.reduce((n,p)=>n+p.attachments.length,0)};
+   const base:SharedLibraryManifest={protocol:'adnan-library-share',protocolVersion:1,shareId:`share-${Date.now()}`,ownerDeviceId:deviceId,libraryName:'Adnan Prompt Library',createdAt:new Date().toISOString(),scope,permissions,prompts:records,totalAttachments:records.reduce((n,p)=>n+p.attachments.length,0),categories:syncIncludeCategories?[...new Set(chosen.map(p=>p.category))]:undefined,collections:syncIncludeCollections?[...new Set(chosen.map(p=>p.collection||'').filter(Boolean))]:undefined};
    const manifest=filterManifestForPolicy(base,{scope,permissions,uses:0});
    const manifestPath=(FileSystem.cacheDirectory||FileSystem.documentDirectory||'')+`adnan-library-manifest-${Date.now()}.json`;
    await FileSystem.writeAsStringAsync(manifestPath,JSON.stringify(manifest),{encoding:FileSystem.EncodingType.UTF8});
@@ -225,11 +236,21 @@ export default function App(){
    const mediaDir=(FileSystem.documentDirectory||'')+'prompt-media/';
    await FileSystem.makeDirectoryAsync(mediaDir,{intermediates:true});
    const existing=new Set(prompts.map(prompt=>(prompt.title+'|'+prompt.body+'|'+prompt.category).toLowerCase()));
-   let added=0,skipped=0,mediaAdded=0;
+   let added=0,updated=0,skipped=0,mediaAdded=0;
    await db.withTransactionAsync(async()=>{
     for(const prompt of selected){
      const identity=(prompt.title+'|'+(prompt.body||'')+'|'+prompt.category).toLowerCase();
-     if(skipDuplicates&&existing.has(identity)){skipped++;continue}
+     const originDevice=prompt.originDeviceId||sharedImport.manifest.ownerDeviceId;
+     const originPrompt=prompt.originPromptId??prompt.id;
+     const matched=await db.getFirstAsync<{id:number;sync_updated_at:string|null}>('SELECT id,sync_updated_at FROM prompts WHERE sync_origin_device=? AND sync_origin_prompt_id=?',originDevice,originPrompt);
+     let targetId:number|null=matched?.id??null;
+     if(matched){
+      const remoteTime=Date.parse(prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt)||0;
+      const localTime=Date.parse(matched.sync_updated_at||'')||0;
+      const shouldUpdate=syncConflictMode==='remote-wins'||(syncConflictMode==='newer-wins'&&remoteTime>localTime);
+      if(!shouldUpdate){skipped++;continue}
+     }else if(syncConflictMode==='add-only'&&existing.has(identity)){skipped++;continue}
+     else if(skipDuplicates&&existing.has(identity)){skipped++;continue}
      const localAttachments:Attachment[]=[];
      if(sharedIncludeMedia&&sharedImport.manifest.permissions.includes('import_media')){
       for(const attachment of prompt.attachments||[]){
@@ -242,17 +263,24 @@ export default function App(){
        try{await FileSystem.copyAsync({from:source,to:destination});localAttachments.push({uri:destination,name:attachment.name,type:attachment.mediaType});mediaAdded++}catch{}
       }
      }
-     const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection) VALUES(?,?,?,?,?,?)',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),prompt.collection||'');
-     const newId=inserted.lastInsertRowId;
-     if(sharedIncludeHistory)for(const version of prompt.versions||[])await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',newId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt);
+     if(targetId!==null){
+      await db.runAsync('UPDATE prompts SET title=?,body=?,category=?,tags=?,attachments=?,collection=?,favorite=?,used_count=?,last_used=?,sync_updated_at=? WHERE id=?',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),prompt.collection||'',prompt.favorite?1:0,prompt.usedCount||0,prompt.lastUsed||null,prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt,targetId);
+      updated++;
+      if(sharedIncludeHistory&&prompt.versions){await db.runAsync('DELETE FROM prompt_versions WHERE prompt_id=?',targetId);for(const version of prompt.versions)await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',targetId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt)}
+     }else{
+      const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection,favorite,used_count,last_used,sync_origin_device,sync_origin_prompt_id,sync_updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),prompt.collection||'',prompt.favorite?1:0,prompt.usedCount||0,prompt.lastUsed||null,originDevice,originPrompt,prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt);
+      targetId=inserted.lastInsertRowId;
+      added++;
+      if(sharedIncludeHistory)for(const version of prompt.versions||[])await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',targetId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt);
+     }
      if(prompt.category&&!defaultCategories.includes(prompt.category))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',prompt.category);if(prompt.collection)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',prompt.collection);
-     existing.add(identity);added++;
+     existing.add(identity);
     }
    });
    const savedCats=await db.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');setCustomCategories(savedCats.map(item=>item.name));
    const savedCollections=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');setCollections(savedCollections.map(item=>item.name));
    setSharedImport(null);setSharedImportIds([]);setSharedPromptPreview(null);setSharedCategoryFilter('All');setSharedCollectionFilter('All');setConnectOpen(false);await refresh();
-   Alert.alert('Import complete',`${added} prompts imported · ${mediaAdded} media files restored · ${skipped} duplicates skipped.`);
+   Alert.alert('Sync complete',`${added} prompts added · ${updated} updated from the other phone · ${mediaAdded} media files restored · ${skipped} unchanged/conflicting prompts kept.`);
   }catch(error){Alert.alert('Import failed',error instanceof Error?error.message:'Could not import the selected prompts.');}
   finally{setP2pBusy(false)}
  }
@@ -378,6 +406,8 @@ export default function App(){
     </View>}
     <Text style={[s.fieldLabel,{marginTop:16}]}>SHARE PERMISSIONS</Text>
     {[{title:'Include photos & videos',desc:'Send prompt attachments with the snapshot.',value:shareAllowMedia,set:setShareAllowMedia},{title:'Allow import to personal library',desc:'Recipient may import selected or all prompts.',value:shareAllowImport,set:setShareAllowImport},{title:'Include prompt version history',desc:'Include older saved versions.',value:shareAllowHistory,set:setShareAllowHistory}].map(item=><Pressable key={item.title} onPress={()=>item.set(!item.value)} style={{flexDirection:'row',alignItems:'center',paddingVertical:10,borderBottomWidth:1,borderBottomColor:C.line}}><View style={{flex:1}}><Text style={s.actionTitle}>{item.title}</Text><Text style={s.actionDesc}>{item.desc}</Text></View><View style={{width:42,height:24,borderRadius:15,backgroundColor:item.value?C.purple2:'#34394A',justifyContent:'center',padding:3,alignItems:item.value?'flex-end':'flex-start'}}><View style={{width:18,height:18,borderRadius:10,backgroundColor:'#FFF'}}/></View></Pressable>)}
+    <Text style={[s.fieldLabel,{marginTop:16}]}>SYNC CONTENT CONTROLS</Text>
+    {[{title:'Include favourites',desc:'Sync favourite status for each prompt.',value:syncIncludeFavorites,set: setSyncIncludeFavorites},{title:'Include usage stats',desc:'Sync usage count and last-used date.',value:syncIncludeUsage,set:setSyncIncludeUsage},{title:'Include category list',desc:'Send category metadata for this shared scope.',value:syncIncludeCategories,set:setSyncIncludeCategories},{title:'Include collection list',desc:'Send collection metadata for this shared scope.',value:syncIncludeCollections,set:setSyncIncludeCollections}].map(item=><Pressable key={item.title} onPress={()=>item.set(!item.value)} style={{flexDirection:'row',alignItems:'center',paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line}}><View style={{flex:1}}><Text style={s.actionTitle}>{item.title}</Text><Text style={s.actionDesc}>{item.desc}</Text></View><Text style={{color:item.value?C.green:C.muted,fontWeight:'900'}}>{item.value?'ON':'OFF'}</Text></Pressable>)}
     <Text style={[s.fieldLabel,{marginTop:16}]}>WHAT TO SHARE</Text>
     <View style={{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:8}}>{([{id:'all',label:'Entire library'},{id:'selected',label:'Selected prompts'},{id:'category',label:'One category'},{id:'collection',label:'One collection'}] as const).map(item=><Pressable key={item.id} onPress={()=>setShareScope(item.id)} style={{paddingHorizontal:10,paddingVertical:8,borderRadius:15,backgroundColor:shareScope===item.id?'#342A55':C.panel2,borderWidth:1,borderColor:shareScope===item.id?C.purple:C.line}}><Text style={{fontSize:9,color:shareScope===item.id?'#E0D7FF':C.muted,fontWeight:'800'}}>{item.label}</Text></Pressable>)}</View>
     {shareScope==='category'?<View style={{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:8}}>{categories.filter(name=>name!=='All').map(name=><Pressable key={name} onPress={()=>setShareCategory(name)} style={{paddingHorizontal:10,paddingVertical:7,borderRadius:14,backgroundColor:shareCategory===name?'#342A55':C.panel,borderWidth:1,borderColor:shareCategory===name?C.purple:C.line}}><Text style={{fontSize:9,color:shareCategory===name?'#E0D7FF':C.muted}}>{name} · {prompts.filter(prompt=>prompt.category===name).length}</Text></Pressable>)}</View>:null}
@@ -423,7 +453,9 @@ export default function App(){
     <Pressable onPress={()=>setSharedIncludeMedia(value=>!value)} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:9,backgroundColor:C.panel,borderRadius:10}}><View style={{flex:1}}><Text style={s.actionTitle}>Restore images & videos</Text><Text style={s.actionDesc}>Only if the owner allowed media import</Text></View><Text style={{color:sharedIncludeMedia?C.green:C.muted,fontWeight:'900'}}>{sharedIncludeMedia?'ON':'OFF'}</Text></Pressable>
     <Pressable onPress={()=>setSharedIncludeHistory(value=>!value)} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',padding:9,backgroundColor:C.panel,borderRadius:10}}><View style={{flex:1}}><Text style={s.actionTitle}>Restore previous versions</Text><Text style={s.actionDesc}>Keep imported prompt history when available</Text></View><Text style={{color:sharedIncludeHistory?C.green:C.muted,fontWeight:'900'}}>{sharedIncludeHistory?'ON':'OFF'}</Text></Pressable>
    </View>:<Text style={[s.actionDesc,{marginVertical:10,color:C.gold}]}>View-only share: you can browse and read everything shared, but the owner has not allowed importing or copying.</Text>}
-   <Text style={[s.actionDesc,{marginBottom:8}]}>{sharedImportIds.length} selected for import · Tap a prompt to preview it</Text>
+   <Text style={[s.fieldLabel,{marginTop:12}]}>SYNC & CONFLICT CONTROL</Text>
+   {([{id:'newer-wins',label:'Keep the newest version'},{id:'keep-local',label:'Always keep my local version'},{id:'remote-wins',label:'Replace local with shared version'},{id:'add-only',label:'Only add new prompts'}] as const).map(option=><Pressable key={option.id} onPress={()=>setSyncConflictMode(option.id)} style={{flexDirection:'row',alignItems:'center',paddingVertical:8,borderBottomWidth:1,borderBottomColor:C.line}}><Text style={{flex:1,color:C.text,fontSize:11}}>{option.label}</Text><Text style={{color:syncConflictMode===option.id?C.green:C.muted,fontWeight:'900'}}>{syncConflictMode===option.id?'●':'○'}</Text></Pressable>)}
+   <Text style={[s.actionDesc,{marginTop:7,marginBottom:8}]}>{sharedImportIds.length} selected · Matched prompts use stable source IDs; two-way exchange requires both phones to send their own library snapshot</Text>
    <ScrollView style={{maxHeight:'43%'}}>{(sharedImport?.manifest.prompts||[]).filter(prompt=>(sharedCategoryFilter==='All'||prompt.category===sharedCategoryFilter)&&(sharedCollectionFilter==='All'||prompt.collection===sharedCollectionFilter)).map(prompt=><View key={prompt.id} style={{padding:11,marginBottom:8,borderRadius:12,backgroundColor:C.panel,borderWidth:1,borderColor:sharedImportIds.includes(prompt.id)?C.purple:C.line}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:8}}>{sharedImport?.manifest.permissions.includes('import_prompts')?<Pressable onPress={()=>setSharedImportIds(ids=>ids.includes(prompt.id)?ids.filter(id=>id!==prompt.id):[...ids,prompt.id])} style={{width:27,height:27,alignItems:'center',justifyContent:'center',borderRadius:8,backgroundColor:sharedImportIds.includes(prompt.id)?'#342A55':C.panel2}}><Text style={{color:sharedImportIds.includes(prompt.id)?C.green:C.muted,fontWeight:'900'}}>{sharedImportIds.includes(prompt.id)?'✓':'○'}</Text></Pressable>:null}
     <Pressable onPress={()=>setSharedPromptPreview(prompt)} style={{flex:1}}><Text style={s.actionTitle}>{prompt.title}</Text><Text style={s.actionDesc}>{prompt.category} · {(prompt.attachments||[]).length} media · {(prompt.tags||[]).join(', ')}</Text><Text style={[s.actionDesc,{marginTop:4}]} numberOfLines={2}>{prompt.body||'Prompt content is hidden by the owner.'}</Text></Pressable>

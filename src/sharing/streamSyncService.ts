@@ -3,6 +3,7 @@ import { OrynSyncEngine, type SyncPeer, type SyncTransportAdapter } from './sync
 import { acknowledgeStreamJournalCursor, getStreamJournalCursor, readStreamJournalBatch } from './streamJournal';
 import { exchangeStreamEnvelope } from './streamWire';
 import { libraryP2P } from './p2pClient';
+import { isNearbyPeerConnected, sendNearbyMessage } from './nearbyTransport';
 
 export async function syncLibraryWithTrustedPeer(
  db:SQLite.SQLiteDatabase,localDeviceId:string,remoteDeviceId:string,peerKey:string,streamId:string,
@@ -15,6 +16,11 @@ export async function syncLibraryWithTrustedPeer(
   async isPeerReachable(candidate){return candidate.deviceId===remoteDeviceId&&libraryP2P.isPeerConnected(peerKey);},
   async exchange(_peer,envelope){return exchangeStreamEnvelope(peerKey,envelope,send);},
  };
+ const nearbyAdapter:SyncTransportAdapter={
+  transport:'nearby-connections',
+  async isPeerReachable(candidate){return candidate.deviceId===remoteDeviceId&&isNearbyPeerConnected(peerKey);},
+  async exchange(_peer,envelope){return exchangeStreamEnvelope(peerKey,envelope,(key,id,payload)=>sendNearbyMessage(key,id,payload));},
+ };
  const engine=new OrynSyncEngine({
   localDeviceId,streamId,batchSize:10,
   journal:{
@@ -22,7 +28,7 @@ export async function syncLibraryWithTrustedPeer(
    readBatch:(after,limit)=>readStreamJournalBatch(db,streamId,after,limit),
    acknowledge:(id,peerId,seq)=>acknowledgeStreamJournalCursor(db,id,peerId,seq),
   },
-  adapters:[adapter],
+  adapters:[adapter,nearbyAdapter],
   async authenticatePeer(candidate){
    if(!candidate.paired||candidate.deviceId!==remoteDeviceId)return false;
    const member=await db.getFirstAsync<{status:string;peer_public_key:string}>(

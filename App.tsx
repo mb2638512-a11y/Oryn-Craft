@@ -18,6 +18,7 @@ import { appendStreamJournalEvent, ensureStreamJournalSchema } from './src/shari
 import { exchangeStreamIdentity, handleIncomingStreamWireMessage } from './src/sharing/streamWire';
 import { syncLibraryWithTrustedPeer } from './src/sharing/streamSyncService';
 import { ensureStreamBackgroundSync } from './src/sharing/backgroundSync';
+import { acceptNearbyConnection, addNearbyListener, decodeNearbyMessage, nearbyPeerForEndpoint, registerNearbyTrustedPeer, rejectNearbyConnection, requestNearbyConnection, requestNearbyPermissions, sendNearbyMessage, startNearbyAdvertising, startNearbyDiscovery, stopNearbyAll, unregisterNearbyEndpoint } from './src/sharing/nearbyTransport';
 import { acceptIncomingStreamInvite, listStreamLabMemberships, saveOutgoingStreamInvite, updateStreamInviteResponse, type StreamLabMembership } from './src/sharing/streamMemberships';
 import { createStreamLab, deleteStreamLab, ensureStreamLabsSchema, listStreamLabs, updateStreamLab, type StreamLab } from './src/sharing/streamLabs';
 import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';
@@ -54,7 +55,7 @@ export default function App(){
  const [sharedCategoryFilter,setSharedCategoryFilter]=useState('All'),[sharedCollectionFilter,setSharedCollectionFilter]=useState('All'),[sharedIncludeMedia,setSharedIncludeMedia]=useState(true),[sharedIncludeHistory,setSharedIncludeHistory]=useState(true),[sharedPromptPreview,setSharedPromptPreview]=useState<SharedPromptRecord|null>(null);
  const [syncConflictMode,setSyncConflictMode]=useState<'newer-wins'|'keep-local'|'remote-wins'|'add-only'>('newer-wins');
  const [syncIncludeFavorites,setSyncIncludeFavorites]=useState(true),[syncIncludeUsage,setSyncIncludeUsage]=useState(true),[syncIncludeCategories,setSyncIncludeCategories]=useState(true),[syncIncludeCollections,setSyncIncludeCollections]=useState(true);
-  const [streamLabs,setStreamLabs]=useState<StreamLab[]>([]),[streamLabName,setStreamLabName]=useState(''),[streamLabDescription,setStreamLabDescription]=useState(''),[editingStreamLabId,setEditingStreamLabId]=useState<string|null>(null),[streamSyncStatus,setStreamSyncStatus]=useState('Waiting for a trusted phone connection'),[streamMemberships,setStreamMemberships]=useState<StreamLabMembership[]>([]),[streamScopeKind,setStreamScopeKind]=useState<'all'|'category'|'collection'>('category'),[streamScopeValue,setStreamScopeValue]=useState('AI');
+  const [streamLabs,setStreamLabs]=useState<StreamLab[]>([]),[streamLabName,setStreamLabName]=useState(''),[streamLabDescription,setStreamLabDescription]=useState(''),[editingStreamLabId,setEditingStreamLabId]=useState<string|null>(null),[streamSyncStatus,setStreamSyncStatus]=useState('Waiting for a trusted phone connection'),[streamMemberships,setStreamMemberships]=useState<StreamLabMembership[]>([]),[streamScopeKind,setStreamScopeKind]=useState<'all'|'category'|'collection'>('category'),[streamScopeValue,setStreamScopeValue]=useState('AI'),[nearbyEndpoints,setNearbyEndpoints]=useState<Array<{endpointId:string;endpointName:string}>>([]),[nearbyStatus,setNearbyStatus]=useState('Nearby offline link not started');
  const categories=useMemo(()=>[...defaultCategories,...customCategories.filter(x=>!defaultCategories.includes(x))],[customCategories]);
  const getAttachments=(p?:Prompt|null):Attachment[]=>{try{return p?.attachments?JSON.parse(p.attachments):[]}catch{return[]}};
  const variableNames=useMemo(()=>usePrompt?Array.from(new Set(Array.from(usePrompt.body.matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1]))):[],[usePrompt]);
@@ -151,6 +152,69 @@ export default function App(){
   });
   return unsubscribe;
  },[db]);
+
+ useEffect(()=>{
+  if(!db)return;
+  const subs:Array<{remove:()=>void}>=[];
+  subs.push(addNearbyListener('onEndpointFound',(event:any)=>setNearbyEndpoints(items=>items.some(item=>item.endpointId===event.endpointId)?items:[...items,{endpointId:event.endpointId,endpointName:event.endpointName||'Nearby phone'}])));
+  subs.push(addNearbyListener('onEndpointLost',(event:any)=>setNearbyEndpoints(items=>items.filter(item=>item.endpointId!==event.endpointId))));
+  subs.push(addNearbyListener('onConnectionInitiated',(event:any)=>{
+   const existingKey=nearbyPeerForEndpoint(event.endpointId);
+   const trusted=pairedDevices.filter(device=>!device.blocked&&/^[0-9a-f]{64}$/i.test(String(device.remoteDevicePubkey||'')));
+   const acceptFor=(device:any)=>{const key=String(device.remoteDevicePubkey).toLowerCase();registerNearbyTrustedPeer(event.endpointId,key);acceptNearbyConnection(event.endpointId).catch(error=>setNearbyStatus(String(error)));setNearbyStatus('Verifying '+(device.displayName||'trusted phone')+' · code '+event.authenticationDigits);};
+   if(existingKey){
+    const device=trusted.find(item=>String(item.remoteDevicePubkey).toLowerCase()===existingKey);
+    Alert.alert('Verify nearby connection',`Match this code on both phones: ${event.authenticationDigits}. Connect to ${device?.displayName||'the selected trusted phone'}?`,[{text:'Reject',style:'cancel',onPress:()=>rejectNearbyConnection(event.endpointId).catch(()=>{})},{text:'Code matches · accept',onPress:()=>device?acceptFor(device):rejectNearbyConnection(event.endpointId).catch(()=>{})}]);
+   }else{
+    Alert.alert('Nearby phone requesting connection',`Verify code ${event.authenticationDigits} on both phones, then choose the trusted device identity for ${event.endpointName||'this phone'}.`,[
+     ...trusted.slice(0,3).map(device=>({text:'Accept · '+(device.displayName||'trusted phone'),onPress:()=>acceptFor(device)})),
+     {text:'Reject',style:'cancel' as const,onPress:()=>rejectNearbyConnection(event.endpointId).catch(()=>{})}
+    ]);
+   }
+  }));
+  subs.push(addNearbyListener('onConnected',(event:any)=>{
+   void (async()=>{try{
+    const peerKey=nearbyPeerForEndpoint(event.endpointId);
+    if(!peerKey)throw new Error('Nearby endpoint was not mapped to a trusted device.');
+    let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
+    if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
+    const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,(key,id,payload)=>sendNearbyMessage(key,id,payload));
+    const binding=await db.getFirstAsync<{remote_device_id:string}>('SELECT remote_device_id FROM stream_peer_bindings WHERE peer_public_key=?',peerKey);
+    if(!binding||binding.remote_device_id!==remoteDeviceId)throw new Error('Nearby identity does not match the previously paired ORYN device. Connection rejected.');
+    setNearbyStatus('Offline Nearby link verified · '+remoteDeviceId.slice(0,8));
+    void autoSyncSubscribedPeers();
+   }catch(error){setNearbyStatus(error instanceof Error?error.message:'Nearby identity verification failed.');await stopNearbyAll().catch(()=>{});unregisterNearbyEndpoint(event.endpointId);}})();
+  }));
+  subs.push(addNearbyListener('onBytes',(event:any)=>{
+   void (async()=>{try{
+    const peerKey=nearbyPeerForEndpoint(event.endpointId);
+    if(!peerKey)throw new Error('Nearby payload from an untrusted endpoint was ignored.');
+    const message=decodeNearbyMessage(event.payloadBase64);
+    let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
+    if(!localDeviceId)throw new Error('Local ORYN device identity is missing.');
+    const wireEvent={type:'oryn-stream-message',peer:peerKey,messageId:message.messageId,payload:message.payload} as any;
+    await handleIncomingStreamWireMessage(db,localDeviceId,peerKey,wireEvent,(key,id,payload)=>sendNearbyMessage(key,id,payload));
+    await refresh();
+   }catch(error){setNearbyStatus(error instanceof Error?error.message:'Nearby sync message failed.');}})();
+  }));
+  subs.push(addNearbyListener('onDisconnected',(event:any)=>{unregisterNearbyEndpoint(event.endpointId);setNearbyStatus('Nearby peer disconnected · changes remain queued');}));
+  subs.push(addNearbyListener('onConnectionFailed',(event:any)=>setNearbyStatus('Nearby connection failed · '+(event.message||event.statusCode))));
+  subs.push(addNearbyListener('onError',(event:any)=>setNearbyStatus(event.message||'Nearby transport error')));
+  return()=>{subs.forEach(item=>item.remove());};
+ },[db,pairedDevices]);
+ async function startNearbySession(){
+  try{await requestNearbyPermissions();await startNearbyAdvertising('ORYN Craft');await startNearbyDiscovery();setNearbyStatus('Advertising and discovering nearby phones · enable Wi-Fi/Bluetooth manually if asked');}
+  catch(error){setNearbyStatus(error instanceof Error?error.message:'Could not start Nearby Connections.');Alert.alert('Nearby unavailable',error instanceof Error?error.message:'Check permissions and radio settings.');}
+ }
+ async function connectNearbyEndpoint(endpointId:string){
+  const endpoint=nearbyEndpoints.find(item=>item.endpointId===endpointId);
+  const trusted=pairedDevices.filter(device=>!device.blocked&&/^[0-9a-f]{64}$/i.test(String(device.remoteDevicePubkey||'')));
+  if(!endpoint||!trusted.length){Alert.alert('No trusted device','Pair this phone with ORYN first, then retry Nearby discovery.');return;}
+  Alert.alert('Choose trusted phone',`Select the already-paired identity for ${endpoint.endpointName}. Verify the six-digit code on both phones before accepting.`,[
+   ...trusted.slice(0,3).map(device=>({text:device.displayName||'Trusted phone',onPress:async()=>{try{registerNearbyTrustedPeer(endpointId,String(device.remoteDevicePubkey).toLowerCase());await requestNearbyConnection(endpointId,'ORYN Craft');setNearbyStatus('Connection requested · compare the verification code on both phones');}catch(error){setNearbyStatus(error instanceof Error?error.message:'Connection request failed.');}}})),
+   {text:'Cancel',style:'cancel' as const,onPress:()=>{}}
+  ]);
+ }
 
  async function openQrScanner(target:'share'|'pair'='share'){setScanTarget(target);const permission=cameraPermission?.granted?cameraPermission:await requestCameraPermission();if(permission.granted)setScanOpen(true);else Alert.alert('Camera permission required','Allow camera access to scan a library connection QR code.');}
 
@@ -638,6 +702,7 @@ async function saveStreamLab(){if(!db)return;try{if(editingStreamLabId){await up
     <View style={{marginTop:14,padding:11,borderRadius:12,backgroundColor:C.panel2}}><Text style={s.actionTitle}>Live Streams · coming later</Text><Text style={s.actionDesc}>Real-time prompt updates are not implemented yet. Current library sharing sends a one-time snapshot; camera roll, downloads and other phone files use this AlterSend transfer screen only.</Text></View>
    </>:connectMode==='streams'?<>
     <Text style={s.actionTitle}>Your Stream Labs</Text><Text style={s.actionDesc}>Create named stream workspaces and sync with an approved trusted phone. Each lab enforces its selected scope (all prompts, one category, or one collection); attachment bytes are not included. Changes stay queued when the peer is unreachable.</Text><Text style={[s.actionDesc,{color:C.green,marginTop:6}]}>{streamSyncStatus}</Text><Pressable onPress={loadPairedDevices} style={{alignSelf:'flex-start',paddingVertical:8}}><Text style={{color:C.purple,fontSize:10,fontWeight:'900'}}>Refresh trusted devices</Text></Pressable>
+    <View style={{flexDirection:'row',gap:8,flexWrap:'wrap',marginTop:8}}><Pressable onPress={startNearbySession} style={[s.aiCopyOnlyBtn,{flex:1}]}><Text style={s.aiCopyOnlyText}>◎ Start Nearby / offline discovery</Text></Pressable><Pressable onPress={()=>stopNearbyAll().then(()=>setNearbyStatus('Nearby link stopped')).catch(()=>{})} style={s.aiCopyOnlyBtn}><Text style={s.aiCopyOnlyText}>Stop</Text></Pressable></View><Text style={[s.actionDesc,{color:C.green,marginTop:5}]}>{nearbyStatus}</Text>{nearbyEndpoints.map(endpoint=><Pressable key={endpoint.endpointId} onPress={()=>connectNearbyEndpoint(endpoint.endpointId)} style={[s.aiCopyOnlyBtn,{marginTop:6}]}><Text style={s.aiCopyOnlyText}>Connect nearby · {endpoint.endpointName}</Text></Pressable>)}
     <Text style={[s.fieldLabel,{marginTop:14}]}>STREAM LAB NAME</Text><TextInput value={streamLabName} onChangeText={setStreamLabName} maxLength={80} placeholder="e.g. My AI Research Stream" placeholderTextColor={C.muted} style={s.field}/>
     <Text style={s.fieldLabel}>DESCRIPTION</Text><TextInput value={streamLabDescription} onChangeText={setStreamLabDescription} maxLength={500} multiline placeholder="What is this stream lab for? Add its purpose, content or audience…" placeholderTextColor={C.muted} style={[s.field,s.textArea]} textAlignVertical="top"/>
     <Text style={s.actionDesc}>{streamLabName.trim().length}/80 characters · {streamLabDescription.length}/500 characters</Text>

@@ -22,7 +22,7 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 The JSON backup contains prompt text, categories, collections, tags, favourites, usage metadata and prompt version history. It does **not** embed actual image/video file bytes or restore local attachment paths. Imported prompts start without media attachments; transfer media files separately if you need them on another phone.
 
 ## Android install and updates
-Install the APK attached to the latest GitHub Release. Android replaces the installed app in place when the package ID and signing certificate match and the new `versionCode` is higher. This preserves app-private data; it does not require manual uninstall/reinstall.
+Open **Settings → App updates → Check for updates** to reach the latest GitHub Release, then install its APK. Android replaces the installed app in place when the package ID and signing certificate match and the new `versionCode` is higher. This preserves app-private data; it does not require manual uninstall/reinstall.
 
 For reliable in-place updates, the release workflow requires a persistent signing keystore:
 1. Generate a dedicated **debug/testing-only** keystore and base64-encode the file.

@@ -13,7 +13,7 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Tags, tag filters, newest/A–Z/most-used sorting
 - Attach multiple images and videos to a prompt
 - Selected media is copied into the app's private document storage, so it survives app restarts
-- Image previews and video attachment indicators in prompt details
+- Image previews, fullscreen image viewing and local video playback with native fullscreen controls
 - One-tap copy, copy with title, copy as Markdown, native share sheet, and interactive "Use prompt" workflow
 - Fill `{{variables}}` with values, preview the completed prompt, copy it or save it as a customized prompt
 - Local usage tracking so frequently used prompts can be sorted to the top
@@ -30,6 +30,7 @@ The JSON backup contains prompt text, categories, collections, tags, favourites,
 - expo-sqlite for local database
 - expo-image-picker for selecting images/videos
 - expo-file-system for copying selected media into app-private storage
+- expo-video for local video playback
 - expo-clipboard for copy/import actions
 
 ## Run

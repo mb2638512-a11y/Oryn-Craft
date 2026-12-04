@@ -33,6 +33,7 @@ class LibraryP2PClient {
   private client: WorkerClient | null = null;
   private startPromise: Promise<void> | null = null;
   private listeners = new Set<Listener>();
+  private activePeerKeys = new Set<string>();
 
   readonly worker: TransferRPC = new Proxy({} as TransferRPC, {
     get: (_target, prop) => {
@@ -79,6 +80,10 @@ class LibraryP2PClient {
         worklet.IPC as unknown as TransferWorkerProcess,
         {
           onEvent: event => {
+            if (event.type === 'status' && event.peer) {
+              if (event.state === 'peer-connected' || event.state === 'peer-authenticated') this.activePeerKeys.add(event.peer.toLowerCase());
+              if (event.state === 'peer-disconnected' || event.state === 'peer-session-ended' || event.state === 'peer-unauthenticated') this.activePeerKeys.delete(event.peer.toLowerCase());
+            }
             for (const listener of this.listeners) {
               try { listener(event); } catch (error) {
                 console.warn('Library Connect listener failed', error);
@@ -102,6 +107,7 @@ class LibraryP2PClient {
     })().catch(error => {
       this.client?.destroy(error instanceof Error ? error : new Error(String(error)));
       this.client = null;
+      this.activePeerKeys.clear();
       this.worklet?.terminate();
       this.worklet = null;
       this.startPromise = null;
@@ -130,6 +136,8 @@ class LibraryP2PClient {
     const client = await this.getClient();
     await client.join(topic);
   }
+
+  isPeerConnected(peerKey: string): boolean { return this.activePeerKeys.has(peerKey.toLowerCase()); }
 
   async sendStreamMessage(peerKey: string, messageId: string, payload: string): Promise<boolean> {
     if (!/^[0-9a-f]{64}$/i.test(peerKey)) throw new Error('Invalid paired peer identity.');
@@ -318,6 +326,7 @@ class LibraryP2PClient {
     try { await this.client.disconnect(); } finally {
       this.client.destroy();
       this.client = null;
+      this.activePeerKeys.clear();
       this.worklet?.terminate();
       this.worklet = null;
       this.startPromise = null;

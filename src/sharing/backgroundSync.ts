@@ -14,7 +14,7 @@ if (!TaskManager.isTaskDefined(ORYN_STREAM_BACKGROUND_TASK)) {
     let started = false;
     try {
       const db = await SQLite.openDatabaseAsync('adnan-prompts.db');
-      const memberships = (await listStreamLabMemberships(db)).filter(item => item.status === 'active' && item.topic && item.remoteDeviceId && item.peerPublicKey);
+      const memberships = (await listStreamLabMemberships(db)).filter(item => item.status === 'active' && item.role === 'owner' && item.topic && item.remoteDeviceId && item.peerPublicKey);
       if (!memberships.length) return BackgroundTask.BackgroundTaskResult.Success;
       let localDeviceId = await SecureStore.getItemAsync('adnan.library.device.id');
       if (!localDeviceId) return BackgroundTask.BackgroundTaskResult.Success;

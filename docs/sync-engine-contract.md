@@ -22,8 +22,8 @@ The orchestration layer in `src/sharing/syncEngine.ts` is transport-neutral. Nat
 - Returns a durable ACK only after the transaction commits.
 - Incoming media references are intentionally not copied: journal events currently contain attachment metadata only, not transferred media bytes.
 
-The receiver function is a database component; it is not yet wired to a live transport adapter.
+The receiver is wired to `streamWire.ts`, which receives authenticated AlterSend control-channel messages and sends a receipt only after the SQLite transaction commits. `streamSyncService.ts` adapts the local journal and `OrynSyncEngine` to the AlterSend control channel. A stable device-ID hello exchange binds the app-level device ID to the paired AlterSend public key.
 
 ## Important implementation boundary
 
-This commit adds receiver-side durable apply logic, but still does not provide native Android radio implementations, a cryptographic handshake/key lifecycle, background scheduling, or a tested product-ready offline transport. Those must be supplied by adapters and verified on physical devices before offline sync is advertised as complete.
+Stream Lab invitations and subscriber membership are persisted locally. Each lab shares a persistent AlterSend rendezvous topic with an explicitly approved trusted device. A foreground retry loop and Expo BackgroundTask/WorkManager retry are registered; WorkManager is deferrable, network-constrained and has a 15-minute minimum interval, so this is not instant or guaranteed background delivery. The current sync adapter is still AlterSend/Hyperswarm; Nearby Connections, Wi-Fi Direct, Bluetooth, end-to-end convergence tests, and policy enforcement on each event remain incomplete.

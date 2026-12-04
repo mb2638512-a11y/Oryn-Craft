@@ -1,0 +1,123 @@
+/**
+ * Library Connect domain contracts.
+ *
+ * Transport-neutral by design: the P2P adapter can be replaced without
+ * changing the permission model or the local SQLite library.
+ */
+export type SharePermission =
+  | 'view_library'
+  | 'view_prompt_content'
+  | 'view_attachments'
+  | 'copy_prompts'
+  | 'download_attachments'
+  | 'import_prompts'
+  | 'import_media'
+  | 'view_versions';
+
+export type ShareScope =
+  | { kind: 'all' }
+  | { kind: 'categories'; categories: string[] }
+  | { kind: 'collections'; collections: string[] }
+  | { kind: 'selected'; promptIds: number[] };
+
+export type ConnectionRole = 'owner' | 'guest';
+
+export type ConnectionStatus =
+  | 'pending'
+  | 'pairing'
+  | 'connected'
+  | 'disconnected'
+  | 'revoked'
+  | 'expired';
+
+export interface LibrarySharePolicy {
+  id: string;
+  label: string;
+  scope: ShareScope;
+  permissions: SharePermission[];
+  createdAt: string;
+  expiresAt?: string;
+  maxUses?: number;
+  uses: number;
+  revokedAt?: string;
+}
+
+export interface PairedDevice {
+  id: string;
+  displayName: string;
+  publicKeyFingerprint: string;
+  role: ConnectionRole;
+  status: ConnectionStatus;
+  pairedAt: string;
+  lastSeenAt?: string;
+  policyId?: string;
+}
+
+export interface SharedPromptAttachment {
+  id: string;
+  name: string;
+  mediaType: 'image' | 'video' | 'other';
+  size?: number;
+  sha256?: string;
+}
+
+export interface SharedPromptRecord {
+  id: number;
+  title: string;
+  body?: string;
+  category: string;
+  tags: string[];
+  collection?: string;
+  favorite?: boolean;
+  createdAt: string;
+  updatedAt?: string;
+  attachments: SharedPromptAttachment[];
+  versions?: Array<{
+    title: string;
+    body: string;
+    category: string;
+    tags: string[];
+    createdAt: string;
+  }>;
+}
+
+export interface SharedLibraryManifest {
+  protocol: 'adnan-library-share';
+  protocolVersion: 1;
+  shareId: string;
+  ownerDeviceId: string;
+  libraryName: string;
+  createdAt: string;
+  scope: ShareScope;
+  permissions: SharePermission[];
+  prompts: SharedPromptRecord[];
+  totalAttachments: number;
+}
+
+export interface TransferProgress {
+  transferId: string;
+  direction: 'send' | 'receive';
+  status: 'queued' | 'connecting' | 'transferring' | 'paused' | 'completed' | 'failed' | 'cancelled';
+  bytesTransferred: number;
+  totalBytes: number;
+  bytesPerSecond: number;
+  completedFiles: number;
+  totalFiles: number;
+  error?: string;
+}
+
+export const DEFAULT_VIEW_ONLY_PERMISSIONS: SharePermission[] = [
+  'view_library',
+  'view_prompt_content',
+];
+
+export const FULL_LIBRARY_PERMISSIONS: SharePermission[] = [
+  'view_library',
+  'view_prompt_content',
+  'view_attachments',
+  'copy_prompts',
+  'download_attachments',
+  'import_prompts',
+  'import_media',
+  'view_versions',
+];

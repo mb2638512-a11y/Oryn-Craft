@@ -6,10 +6,10 @@ import type { SyncEnvelope, SyncReceipt } from './syncEngine';
 
 type WireEnvelope = { kind: 'sync-envelope'; envelope: SyncEnvelope };
 type WireReceipt = { kind: 'sync-receipt'; requestId: string; receipt: SyncReceipt };
-type WireMessage = WireEnvelope | WireReceipt;
+type WireHello = { kind: 'stream-hello'; requestId: string; deviceId: string };\ntype WireHelloAck = { kind: 'stream-hello-ack'; requestId: string; deviceId: string };\ntype WireMessage = WireEnvelope | WireReceipt | WireHello | WireHelloAck;
 type PendingReceipt = { peerKey: string; resolve: (receipt: SyncReceipt) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 
-const pendingReceipts = new Map<string, PendingReceipt>();
+const pendingReceipts = new Map<string, PendingReceipt>();\nconst pendingHellos = new Map<string, { peerKey: string; resolve: (deviceId: string) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
 async function ensurePeerBindingSchema(db: SQLite.SQLiteDatabase): Promise<void> {
   await db.execAsync(`
@@ -49,7 +49,7 @@ function parseWireMessage(payload: string): WireMessage {
   if (!value || typeof value !== 'object') throw new Error('Stream wire payload has an invalid shape.');
   const message = value as Partial<WireMessage>;
   if (message.kind === 'sync-envelope' && message.envelope && typeof message.envelope === 'object') return message as WireEnvelope;
-  if (message.kind === 'sync-receipt' && typeof (message as WireReceipt).requestId === 'string' && (message as WireReceipt).receipt) return message as WireReceipt;
+  if (message.kind === 'sync-receipt' && typeof (message as WireReceipt).requestId === 'string' && (message as WireReceipt).receipt) return message as WireReceipt;\n  if (message.kind === 'stream-hello' && typeof (message as WireHello).requestId === 'string' && typeof (message as WireHello).deviceId === 'string') return message as WireHello;\n  if (message.kind === 'stream-hello-ack' && typeof (message as WireHelloAck).requestId === 'string' && typeof (message as WireHelloAck).deviceId === 'string') return message as WireHelloAck;
   throw new Error('Unsupported ORYN stream wire message.');
 }
 

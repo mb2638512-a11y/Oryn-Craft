@@ -23,7 +23,7 @@ patch('worklet/rpc/commands.ts', [
 ])
 
 patch('worklet/transfer/control-channel.ts', [
-  ["export interface SessionEnd {\n", "export interface OrynStreamMessage {\n  type: 'oryn-stream-message'\n  messageId: string\n  payload: string\n  peer?: string\n}\n\nexport interface SessionEnd {\n"],
+  ["interface SessionEnd {\n", "export interface OrynStreamMessage {\n  type: 'oryn-stream-message'\n  messageId: string\n  payload: string\n  peer?: string\n}\n\nexport interface SessionEnd {\n"],
   ["  | SessionEnd\n", "  | OrynStreamMessage\n  | SessionEnd\n"]
 ])
 

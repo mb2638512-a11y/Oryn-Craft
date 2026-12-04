@@ -38,7 +38,7 @@ export async function ensureStreamMembershipSchema(db: SQLite.SQLiteDatabase): P
   if(!columns.some(column=>column.name==='topic')) await db.execAsync("ALTER TABLE stream_lab_memberships ADD COLUMN topic TEXT NOT NULL DEFAULT ''");
 }
 
-export async function saveOutgoingStreamInvite(db: SQLite.SQLiteDatabase, lab: {id:string;name:string;description:string}, ownerDeviceId: string, remoteDeviceId: string, peerKey: string, topic: string): Promise<void> {
+export async function saveOutgoingStreamInvite(db: SQLite.SQLiteDatabase, lab: {id:string;name:string;description:string;scopeKind?:'all'|'category'|'collection';scopeValue?:string}, ownerDeviceId: string, remoteDeviceId: string, peerKey: string, topic: string): Promise<void> {
   await ensureStreamMembershipSchema(db);
   await db.runAsync(
     'INSERT INTO stream_lab_memberships(lab_id,lab_name,lab_description,owner_device_id,remote_device_id,peer_public_key,topic,role,status,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(lab_id,remote_device_id,role) DO UPDATE SET lab_name=excluded.lab_name,lab_description=excluded.lab_description,peer_public_key=excluded.peer_public_key,topic=excluded.topic,status=excluded.status,updated_at=excluded.updated_at',
@@ -52,7 +52,7 @@ export async function acceptIncomingStreamInvite(db: SQLite.SQLiteDatabase, lab:
     'INSERT INTO stream_lab_memberships(lab_id,lab_name,lab_description,owner_device_id,remote_device_id,peer_public_key,topic,role,status,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(lab_id,remote_device_id,role) DO UPDATE SET lab_name=excluded.lab_name,lab_description=excluded.lab_description,peer_public_key=excluded.peer_public_key,topic=excluded.topic,status=excluded.status,updated_at=excluded.updated_at',
     lab.id,lab.name,lab.description,ownerDeviceId,ownerDeviceId,peerKey.toLowerCase(),topic,'subscriber','active',new Date().toISOString(),
   );
-  await db.runAsync('INSERT OR IGNORE INTO stream_labs(id,name,description,created_at,updated_at) VALUES(?,?,?,?,?)',lab.id,lab.name,lab.description,new Date().toISOString(),new Date().toISOString());
+  await db.runAsync('INSERT INTO stream_labs(id,name,description,created_at,updated_at,scope_kind,scope_value) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,scope_kind=excluded.scope_kind,scope_value=excluded.scope_value,updated_at=excluded.updated_at',lab.id,lab.name,lab.description,new Date().toISOString(),new Date().toISOString(),lab.scopeKind||'category',lab.scopeValue||'AI');
 }
 
 export async function updateStreamInviteResponse(db: SQLite.SQLiteDatabase, labId: string, remoteDeviceId: string, peerKey: string, accepted: boolean): Promise<void> {

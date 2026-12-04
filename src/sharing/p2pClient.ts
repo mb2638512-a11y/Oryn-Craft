@@ -67,7 +67,7 @@ class LibraryP2PClient {
       const args = [
         `--storage=${nativePath(storageUri)}`,
         `--identity=${nativePath(identityUri)}`,
-        '--device-name=Elaris',
+        '--device-name=ORYN',
         '--device-type=phone',
       ];
 
@@ -144,7 +144,7 @@ class LibraryP2PClient {
   private workspaceRoot(): string {
     const root = FileSystem.documentDirectory;
     if (!root) throw new Error('App document storage is unavailable.');
-    return root + 'Elaris Workspace/';
+    return root + 'ORYN Workspace/';
   }
 
   async ensureWorkspace(): Promise<void> {

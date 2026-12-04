@@ -48,7 +48,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y librsvg2-bin
       - name: Render app launcher icon
-        run: rsvg-convert -w 512 -h 512 assets/elaris-brand.svg -o assets/icon.png
+        run: rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
       - name: Install JavaScript dependencies
         run: npm install --no-audit --no-fund
       - name: Build AlterSend P2P engine and link native addons

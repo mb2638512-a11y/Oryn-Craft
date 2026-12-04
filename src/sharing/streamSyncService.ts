@@ -4,34 +4,33 @@ import { acknowledgeStreamJournalCursor, getStreamJournalCursor, readStreamJourn
 import { exchangeStreamEnvelope } from './streamWire';
 import { libraryP2P } from './p2pClient';
 
-/** All Stream Labs share the ORYN library journal; lab membership controls which peers may subscribe. */
-export const ORYN_LIBRARY_STREAM_ID = 'oryn-library-live-v1';
-
 export async function syncLibraryWithTrustedPeer(
-  db: SQLite.SQLiteDatabase,
-  localDeviceId: string,
-  remoteDeviceId: string,
-  peerKey: string,
-  send: (peerKey: string, messageId: string, payload: string) => Promise<boolean>,
-): Promise<{ sentEvents: number; acknowledgedThroughSeq: number; queued: boolean }> {
-  const peer: SyncPeer = { deviceId: remoteDeviceId, displayName: 'Trusted device', paired: true };
-  const adapter: SyncTransportAdapter = {
-    transport: 'internet',
-    async isPeerReachable(candidate) { return candidate.deviceId === remoteDeviceId && libraryP2P.isPeerConnected(peerKey); },
-    async exchange(_peer, envelope) { return exchangeStreamEnvelope(peerKey, envelope, send); },
-  };
-  const engine = new OrynSyncEngine({
-    localDeviceId,
-    streamId: ORYN_LIBRARY_STREAM_ID,
-    batchSize: 20,
-    journal: {
-      getCursor: (streamId, peerDeviceId) => getStreamJournalCursor(db, streamId, peerDeviceId),
-      readBatch: (afterSeq, limit) => readStreamJournalBatch(db, afterSeq, limit),
-      acknowledge: (streamId, peerDeviceId, seq) => acknowledgeStreamJournalCursor(db, streamId, peerDeviceId, seq),
-    },
-    adapters: [adapter],
-    async authenticatePeer(candidate) { return candidate.paired && candidate.deviceId === remoteDeviceId; },
-  });
-  const result = await engine.syncPeer(peer);
-  return { sentEvents: result.sentEvents, acknowledgedThroughSeq: result.acknowledgedThroughSeq, queued: result.queued };
+ db:SQLite.SQLiteDatabase,localDeviceId:string,remoteDeviceId:string,peerKey:string,streamId:string,
+ send:(peerKey:string,messageId:string,payload:string)=>Promise<boolean>,
+):Promise<{sentEvents:number;acknowledgedThroughSeq:number;queued:boolean}>{
+ if(!streamId.trim())throw new Error('A Stream Lab ID is required for scoped sync.');
+ const peer:SyncPeer={deviceId:remoteDeviceId,displayName:'Trusted device',paired:true};
+ const adapter:SyncTransportAdapter={
+  transport:'internet',
+  async isPeerReachable(candidate){return candidate.deviceId===remoteDeviceId&&libraryP2P.isPeerConnected(peerKey);},
+  async exchange(_peer,envelope){return exchangeStreamEnvelope(peerKey,envelope,send);},
+ };
+ const engine=new OrynSyncEngine({
+  localDeviceId,streamId,batchSize:10,
+  journal:{
+   getCursor:(id,peerId)=>getStreamJournalCursor(db,id,peerId),
+   readBatch:(after,limit)=>readStreamJournalBatch(db,streamId,after,limit),
+   acknowledge:(id,peerId,seq)=>acknowledgeStreamJournalCursor(db,id,peerId,seq),
+  },
+  adapters:[adapter],
+  async authenticatePeer(candidate){
+   if(!candidate.paired||candidate.deviceId!==remoteDeviceId)return false;
+   const member=await db.getFirstAsync<{status:string;peer_public_key:string}>(
+    'SELECT status,peer_public_key FROM stream_lab_memberships WHERE lab_id=? AND remote_device_id=? AND peer_public_key=? AND status=? LIMIT 1',
+    streamId,remoteDeviceId,peerKey.toLowerCase(),'active');
+   return !!member;
+  },
+ });
+ const result=await engine.syncPeer(peer);
+ return {sentEvents:result.sentEvents,acknowledgedThroughSeq:result.acknowledgedThroughSeq,queued:result.queued};
 }

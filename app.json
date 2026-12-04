@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Adnan Prompt Library",
+    "slug": "adnan-prompt-library",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "adnanprompts",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.adnan.promptlibrary",
+      "versionCode": 1,
+      "edgeToEdgeEnabled": true
+    },
+    "plugins": [
+      "expo-sqlite"
+    ]
+  }
+}

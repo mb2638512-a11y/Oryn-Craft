@@ -67,7 +67,7 @@ class LibraryP2PClient {
       const args = [
         `--storage=${nativePath(storageUri)}`,
         `--identity=${nativePath(identityUri)}`,
-        '--device-name=Adnan Prompt Library',
+        '--device-name=Elaris',
         '--device-type=phone',
       ];
 
@@ -144,11 +144,17 @@ class LibraryP2PClient {
   private workspaceRoot(): string {
     const root = FileSystem.documentDirectory;
     if (!root) throw new Error('App document storage is unavailable.');
-    return root + 'Adnan Workspace/';
+    return root + 'Elaris Workspace/';
   }
 
   async ensureWorkspace(): Promise<void> {
     const root = this.workspaceRoot();
+    const documentRoot = FileSystem.documentDirectory;
+    if (documentRoot) {
+      const legacyRoot = documentRoot + 'Adnan Workspace/';
+      const [legacyInfo, currentInfo] = await Promise.all([FileSystem.getInfoAsync(legacyRoot), FileSystem.getInfoAsync(root)]);
+      if (legacyInfo.exists && !currentInfo.exists) await FileSystem.moveAsync({ from: legacyRoot, to: root });
+    }
     const folders = ['Inbox', 'Documents', 'Images', 'Videos', 'Audio', 'Archives', 'Code', 'Projects', 'Backups', 'Exports', 'Other', 'Library Transfers'];
     await ensureDirectory(root);
     for (const folder of folders) await ensureDirectory(root + folder + '/');

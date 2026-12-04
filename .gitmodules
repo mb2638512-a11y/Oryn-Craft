@@ -1,0 +1,3 @@
+[submodule "vendor/altersend"]
+	path = vendor/altersend
+	url = https://github.com/denislupookov/altersend.git

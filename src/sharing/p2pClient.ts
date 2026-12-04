@@ -7,6 +7,7 @@ import {
   type RendererTransferEvent,
   type RememberVoteInput,
   type RememberedPeer,
+  type SetRelayConfigInput,
   type TransferRPC,
   type TransferWorkerProcess,
   type WorkerClient,
@@ -188,6 +189,19 @@ class LibraryP2PClient {
 
   async pauseDownload(fileId: string): Promise<void> {
     await (await this.getClient()).pauseDownload(fileId);
+  }
+
+  async setRelayConfig(config: SetRelayConfigInput): Promise<void> {
+    await (await this.getClient()).setRelayConfig(config);
+    await SecureStore.setItemAsync('adnan.library.relay.config', JSON.stringify(config));
+  }
+
+  async testCustomRelay() {
+    return (await this.getClient()).testCustomRelay();
+  }
+
+  async checkNetwork() {
+    return (await this.getClient()).checkNetwork();
   }
 
   async forgetDevice(publicKey: string): Promise<void> {

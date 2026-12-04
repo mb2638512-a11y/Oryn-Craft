@@ -7,6 +7,11 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
 import * as Clipboard from 'expo-clipboard';
 import { VideoView, useVideoPlayer } from 'expo-video';
+import { CameraView } from 'expo-camera';
+import QRCode from 'react-native-qrcode-svg';
+import { libraryP2P, type RendererTransferEvent } from './src/sharing/p2pClient';
+import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';
+import type { SharePermission, SharedLibraryManifest, SharedPromptRecord } from './src/sharing/types';
 
 type Attachment = { uri:string; name:string; type:'image'|'video' };
 type Prompt = { id:number; title:string; body:string; category:string; tags:string; favorite:number; created_at:string; attachments:string; collection?:string; used_count?:number; last_used?:string };
@@ -27,6 +32,10 @@ export default function App(){
  const [aiTarget,setAiTarget]=useState<'chatgpt'|'gemini'|'flow'|null>(null);
  const [transferOpen,setTransferOpen]=useState(false),[transferScope,setTransferScope]=useState<'selected'|'category'|'all'>('all'),[transferCategory,setTransferCategory]=useState('AI'),[includeMedia,setIncludeMedia]=useState(true),[includeHistory,setIncludeHistory]=useState(true),[transferBusy,setTransferBusy]=useState(false);
  const [importCandidate,setImportCandidate]=useState<any>(null),[importFileName,setImportFileName]=useState(''),[importDuplicateCount,setImportDuplicateCount]=useState(0);
+ const [connectOpen,setConnectOpen]=useState(false),[connectMode,setConnectMode]=useState<'share'|'join'>('share'),[joinCode,setJoinCode]=useState(''),[shareCode,setShareCode]=useState(''),[p2pBusy,setP2pBusy]=useState(false),[p2pStatus,setP2pStatus]=useState('Not connected'),[peerConnected,setPeerConnected]=useState(false),[scanOpen,setScanOpen]=useState(false);
+ const [shareAllowMedia,setShareAllowMedia]=useState(true),[shareAllowImport,setShareAllowImport]=useState(false),[shareAllowHistory,setShareAllowHistory]=useState(true);
+ const [incomingTransfer,setIncomingTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null);
+ const [sharedImport,setSharedImport]=useState<{manifest:SharedLibraryManifest;mediaByName:Record<string,string>}|null>(null),[sharedImportIds,setSharedImportIds]=useState<number[]>([]);
  const categories=useMemo(()=>[...defaultCategories,...customCategories.filter(x=>!defaultCategories.includes(x))],[customCategories]);
  const getAttachments=(p?:Prompt|null):Attachment[]=>{try{return p?.attachments?JSON.parse(p.attachments):[]}catch{return[]}};
  const variableNames=useMemo(()=>usePrompt?Array.from(new Set(Array.from(usePrompt.body.matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1]))):[],[usePrompt]);
@@ -48,6 +57,132 @@ export default function App(){
   if(!count?.count){await d.runAsync('INSERT INTO prompts(title,body,category,tags) VALUES(?,?,?,?)','Senior coding partner','Act as a senior software engineer. First understand the goal, then propose an architecture, implement clean maintainable code, handle edge cases, and include tests.\n\nTask: {{task}}','Coding','engineering, code');await d.runAsync('INSERT INTO prompts(title,body,category,tags) VALUES(?,?,?,?)','Research analyst','Research {{topic}} thoroughly. Separate facts from assumptions, compare credible sources, identify uncertainty, and conclude with practical insights.','AI','research, analysis');await d.runAsync('INSERT INTO prompts(title,body,category,tags) VALUES(?,?,?,?)','Business idea validator','Evaluate {{idea}} for customer pain, target market, competition, differentiation, monetization, risks, and a low-cost validation experiment.','Business','startup, strategy');}
   if(alive){setDb(d);setPrompts(await d.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id DESC'));setCustomCategories(savedCats.map(x=>x.name));setCollections(savedCollections.map(x=>x.name));}
  }catch(e){Alert.alert('Database issue','Local storage could not be opened. Please restart the app.');}})();return()=>{alive=false}},[]);
+
+ useEffect(()=>{
+  const unsubscribe=libraryP2P.onEvent((event:RendererTransferEvent)=>{
+   if(event.type==='status'){
+    if(event.state==='peer-connected'){setPeerConnected(true);setP2pStatus('Peer connected · ready to share');}
+    else if(event.state==='peer-disconnected'||event.state==='peer-session-ended'){setPeerConnected(false);setP2pStatus('Peer disconnected');}
+    else if(event.state==='joined'){setP2pStatus('Joining peer network…');}
+    else if(event.state==='connection-type'){setP2pStatus(event.connectionType==='relay'?'Connected through relay':'Connected directly');}
+   }else if(event.type==='transfer-ready'){
+    const files=event.files.filter(file=>file.kind==='file').map(file=>({fileId:file.id,name:file.name,size:file.size}));
+    if(files.some(file=>file.name==='adnan-library-manifest.json')){
+     setIncomingTransfer({transferId:event.transferId,files});
+     setP2pStatus('Incoming library snapshot · ready to receive');
+    }
+   }else if(event.type==='error'){
+    setP2pStatus('Connection error · '+event.message);
+   }
+  });
+  return unsubscribe;
+ },[]);
+
+ async function createLibraryShareCode(){
+  setP2pBusy(true);setP2pStatus('Starting secure P2P engine…');
+  try{const code=await libraryP2P.createShareCode();setShareCode(code);setPeerConnected(false);setP2pStatus('Waiting for another device to connect');}
+  catch(error){Alert.alert('Could not create share code',error instanceof Error?error.message:'Please try again.');setP2pStatus('Not connected');}
+  finally{setP2pBusy(false)}
+ }
+ async function connectToLibrary(){
+  setP2pBusy(true);setP2pStatus('Connecting to peer network…');
+  try{await libraryP2P.connectWithCode(joinCode);setP2pStatus('Searching for the other device…');}
+  catch(error){Alert.alert('Could not connect',error instanceof Error?error.message:'Check the code and try again.');setP2pStatus('Not connected');}
+  finally{setP2pBusy(false)}
+ }
+ async function sendLibrarySnapshot(){
+  if(!peerConnected){Alert.alert('Device not connected','Generate a code and wait for the other device to connect first.');return}
+  if(!prompts.length){Alert.alert('Library is empty','Add prompts before sharing your library.');return}
+  if(selectedIds.length===0&&prompts.length>10000){Alert.alert('Too many prompts','Select a smaller group before sharing.');return}
+  setP2pBusy(true);
+  try{
+   const chosen=prompts.filter(prompt=>selectedIds.length===0||selectedIds.includes(prompt.id));
+   const scope=selectedIds.length?{kind:'selected' as const,promptIds:selectedIds}:{kind:'all' as const};
+   const permissions:SharePermission[]=['view_library','view_prompt_content'];
+   if(shareAllowMedia)permissions.push('view_attachments','download_attachments');
+   if(shareAllowImport){permissions.push('copy_prompts','import_prompts');if(shareAllowMedia)permissions.push('import_media');}
+   if(shareAllowHistory)permissions.push('view_versions');
+   const mediaFiles:Array<{path:string;name:string}>=[];
+   const records:SharedPromptRecord[]=[];
+   for(const prompt of chosen){
+    const promptMedia=shareAllowMedia?getAttachments(prompt):[];
+    const sharedAttachments=promptMedia.map((media,index)=>{
+     const safe=media.name.replace(/[^a-z0-9._-]/gi,'_').slice(0,90)||'media';
+     const transferName=`prompt-${prompt.id}-${index}-${safe}`;
+     mediaFiles.push({path:media.uri,name:transferName});
+     return {id:`${prompt.id}-${index}`,name:media.name,mediaType:media.type,size:undefined,transferName};
+    });
+    const history=shareAllowHistory&&db?await db.getAllAsync<PromptVersion>('SELECT * FROM prompt_versions WHERE prompt_id=? ORDER BY id DESC',prompt.id):[];
+    records.push({id:prompt.id,title:prompt.title,body:prompt.body,category:prompt.category,tags:parseTags(prompt.tags||''),collection:prompt.collection||undefined,createdAt:prompt.created_at,updatedAt:prompt.last_used||undefined,attachments:sharedAttachments,versions:shareAllowHistory?history.map(version=>({title:version.title,body:version.body,category:version.category,tags:parseTags(version.tags||''),createdAt:version.created_at})):undefined});
+   }
+   const base:SharedLibraryManifest={protocol:'adnan-library-share',protocolVersion:1,shareId:`share-${Date.now()}`,ownerDeviceId:'adnan-local-device',libraryName:'Adnan Prompt Library',createdAt:new Date().toISOString(),scope,permissions,prompts:records,totalAttachments:records.reduce((n,p)=>n+p.attachments.length,0)};
+   const manifest=filterManifestForPolicy(base,{scope,permissions,uses:0});
+   const manifestPath=(FileSystem.cacheDirectory||FileSystem.documentDirectory||'')+`adnan-library-manifest-${Date.now()}.json`;
+   await FileSystem.writeAsStringAsync(manifestPath,JSON.stringify(manifest),{encoding:FileSystem.EncodingType.UTF8});
+   const files=[{path:manifestPath,name:'adnan-library-manifest.json'},...mediaFiles.filter(file=>manifest.prompts.some(prompt=>prompt.attachments.some(a=>a.transferName===file.name)))];
+   if(files.length>10000)throw new Error('This share exceeds the P2P engine limit of 10,000 files. Select fewer prompts or remove some attachments.');
+   const accepted=await libraryP2P.shareFiles(files);
+   setP2pStatus(`Shared ${accepted} files · waiting for recipient`);
+   Alert.alert('Library snapshot sent',`${manifest.prompts.length} prompts and ${manifest.totalAttachments} media attachments were offered to the connected device.`);
+  }catch(error){Alert.alert('Share failed',error instanceof Error?error.message:'The library snapshot could not be sent.');}
+  finally{setP2pBusy(false)}
+ }
+ async function receiveLibrarySnapshot(){
+  if(!incomingTransfer)return;
+  setP2pBusy(true);
+  try{
+   const results=await libraryP2P.downloadFiles(incomingTransfer.transferId,incomingTransfer.files);
+   const manifestFile=results.find(file=>file.fileName==='adnan-library-manifest.json'&&file.ok&&file.savedTo);
+   if(!manifestFile?.savedTo)throw new Error('The library manifest was not received successfully.');
+   const raw=await FileSystem.readAsStringAsync(manifestFile.savedTo,{encoding:FileSystem.EncodingType.UTF8});
+   const parsed=JSON.parse(raw) as unknown;assertManifestCompatible(parsed);
+   const mediaByName:Record<string,string>={};
+   for(const file of results)if(file.ok&&file.savedTo)mediaByName[file.fileName]=file.savedTo;
+   setSharedImport({manifest:parsed,mediaByName});
+   setSharedImportIds(parsed.prompts.map(prompt=>prompt.id));
+   setIncomingTransfer(null);
+   setP2pStatus('Library snapshot received');
+  }catch(error){Alert.alert('Receive failed',error instanceof Error?error.message:'Could not receive the shared library.');}
+  finally{setP2pBusy(false)}
+ }
+ async function importSharedLibrary(skipDuplicates=true){
+  if(!db||!sharedImport)return;
+  if(!sharedImport.manifest.permissions.includes('import_prompts')){Alert.alert('Import not allowed','The owner shared this library as view-only.');return}
+  const selected=sharedImport.manifest.prompts.filter(prompt=>sharedImportIds.includes(prompt.id));
+  if(!selected.length){Alert.alert('Select prompts','Choose at least one prompt to import.');return}
+  setP2pBusy(true);
+  try{
+   const mediaDir=(FileSystem.documentDirectory||'')+'prompt-media/';
+   await FileSystem.makeDirectoryAsync(mediaDir,{intermediates:true});
+   const existing=new Set(prompts.map(prompt=>(prompt.title+'|'+prompt.body+'|'+prompt.category).toLowerCase()));
+   let added=0,skipped=0,mediaAdded=0;
+   await db.withTransactionAsync(async()=>{
+    for(const prompt of selected){
+     const identity=(prompt.title+'|'+(prompt.body||'')+'|'+prompt.category).toLowerCase();
+     if(skipDuplicates&&existing.has(identity)){skipped++;continue}
+     const localAttachments:Attachment[]=[];
+     if(sharedImport.manifest.permissions.includes('import_media')){
+      for(const attachment of prompt.attachments||[]){
+       const source=attachment.transferName?sharedImport.mediaByName[attachment.transferName]:undefined;
+       if(!source)continue;
+       const ext=attachment.name.includes('.')?attachment.name.split('.').pop():'bin';
+       const destination=mediaDir+`shared-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+       try{await FileSystem.copyAsync({from:source,to:destination});localAttachments.push({uri:destination,name:attachment.name,type:attachment.mediaType==='video'?'video':'image'});mediaAdded++}catch{}
+      }
+     }
+     const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection) VALUES(?,?,?,?,?,?)',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),prompt.collection||'');
+     const newId=inserted.lastInsertRowId;
+     for(const version of prompt.versions||[])await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',newId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt);
+     if(prompt.collection)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',prompt.collection);
+     existing.add(identity);added++;
+    }
+   });
+   setSharedImport(null);setSharedImportIds([]);setConnectOpen(false);await refresh();
+   Alert.alert('Import complete',`${added} prompts imported · ${mediaAdded} media files restored · ${skipped} duplicates skipped.`);
+  }catch(error){Alert.alert('Import failed',error instanceof Error?error.message:'Could not import the selected prompts.');}
+  finally{setP2pBusy(false)}
+ }
+
  async function refresh(){if(db)setPrompts(await db.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id DESC'))}
  const filtered=useMemo(()=>{let rows=prompts.filter(p=>(tab!=='favorites'||p.favorite===1)&&(category==='All'||p.category===category)&&(collectionFilter==='All'||p.collection===collectionFilter)&&(quickFilter==='all'||(quickFilter==='media'?getAttachments(p).length>0:(p.used_count||0)>0))&&(!tagFilter||parseTags(p.tags).some(t=>t.toLowerCase()===tagFilter.toLowerCase()))&&(!query||[p.title,p.body,p.tags,p.category,p.collection||''].join(' ').toLowerCase().includes(query.toLowerCase())));return rows.sort((a,b)=>sort==='az'?a.title.localeCompare(b.title):sort==='popular'?(b.used_count||0)-(a.used_count||0):sort==='recent'?String(b.last_used||'').localeCompare(String(a.last_used||'')):b.id-a.id)},[prompts,tab,category,collectionFilter,tagFilter,query,sort,quickFilter]);
  const totalFav=prompts.filter(p=>p.favorite===1).length;

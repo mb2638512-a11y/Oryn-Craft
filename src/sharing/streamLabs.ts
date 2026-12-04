@@ -54,6 +54,10 @@ export async function updateStreamLab(db:SQLite.SQLiteDatabase,id:string,input:{
  const current=await db.getFirstAsync<{scope_kind:StreamScopeKind;scope_value:string}>('SELECT scope_kind,scope_value FROM stream_labs WHERE id=?',id);
  if(!current)throw new Error('Stream Lab was not found.');
  const scopeKind=input.scopeKind||current.scope_kind,scopeValue=validateScope(scopeKind,input.scopeValue??current.scope_value);
+ if(scopeKind!==current.scope_kind||scopeValue!==current.scope_value){
+  const active=await db.getFirstAsync<{count:number}>("SELECT COUNT(*) AS count FROM stream_lab_memberships WHERE lab_id=? AND status='active'",id);
+  if((active?.count??0)>0)throw new Error('Revoke active subscribers before changing a Stream Lab scope. Create a new lab or invite them again after changing the scope.');
+ }
  await db.runAsync('UPDATE stream_labs SET name=?,description=?,scope_kind=?,scope_value=?,updated_at=? WHERE id=?',name,description,scopeKind,scopeValue,new Date().toISOString(),id);
 }
 export async function deleteStreamLab(db:SQLite.SQLiteDatabase,id:string):Promise<void>{

@@ -33,8 +33,9 @@ jobs:
           doctor_status=${PIPESTATUS[0]}
           set -e
           if [ "$doctor_status" -ne 0 ]; then
-            failed_checks=$(grep -Fc '✖ Check for Expo SDK versions affected by Hermes V1 regressions' expo-doctor.log || true)
-            if [ "$failed_checks" -eq 1 ] && grep -Fq '21/22 checks passed' expo-doctor.log && grep -Fq 'This project uses Hermes V1 with expo@56' expo-doctor.log && ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['react-native-worklets']||d['react-native-reanimated']?1:0)"; then
+            sed -E 's/\\x1B\\[[0-9;]*[[:alpha:]]//g' expo-doctor.log > expo-doctor.clean.log
+            failed_checks=$(grep -Fc '✖ Check for Expo SDK versions affected by Hermes V1 regressions' expo-doctor.clean.log || true)
+            if [ "$failed_checks" -eq 1 ] && grep -Fq '21/22 checks passed' expo-doctor.clean.log && grep -Fq 'This project uses Hermes V1 with expo@56' expo-doctor.clean.log && ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['react-native-worklets']||d['react-native-reanimated']?1:0)"; then
               echo 'Only the known Hermes V1 advisory remains; no worklets/reanimated package is installed directly. Continuing with TypeScript checks.'
             else
               exit "$doctor_status"

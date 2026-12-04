@@ -201,9 +201,9 @@ export default function App(){
    const tombstoneRows=shareAllowDeletes&&shareScope==='all'?await db!.getAllAsync<{origin_device:string;origin_prompt_id:number;deleted_at:string}>('SELECT origin_device,origin_prompt_id,deleted_at FROM prompt_tombstones ORDER BY deleted_at'):[];
    const base:SharedLibraryManifest={protocol:'adnan-library-share',protocolVersion:1,shareId:`share-${Date.now()}`,ownerDeviceId:deviceId,libraryName:'Elaris',createdAt:new Date().toISOString(),scope,permissions,prompts:records,totalAttachments:records.reduce((n,p)=>n+p.attachments.length,0),categories:syncIncludeCategories?[...new Set(chosen.map(p=>p.category))]:undefined,collections:syncIncludeCollections?[...new Set(chosen.map(p=>p.collection||'').filter(Boolean))]:undefined,tombstones:tombstoneRows.map(item=>({originDeviceId:item.origin_device,originPromptId:item.origin_prompt_id,deletedAt:item.deleted_at}))};
    const manifest=filterManifestForPolicy(base,{scope,permissions,uses:0});
-   const manifestPath=(FileSystem.cacheDirectory||FileSystem.documentDirectory||'')+`adnan-library-manifest-${Date.now()}.json`;
+   const manifestPath=(FileSystem.cacheDirectory||FileSystem.documentDirectory||'')+`elaris-library-manifest-${Date.now()}.json`;
    await FileSystem.writeAsStringAsync(manifestPath,JSON.stringify(manifest),{encoding:FileSystem.EncodingType.UTF8});
-   const files=[{path:manifestPath,name:'adnan-library-manifest.json'},...mediaFiles.filter(file=>manifest.prompts.some(prompt=>prompt.attachments.some(a=>a.transferName===file.name)))];
+   const files=[{path:manifestPath,name:'elaris-library-manifest.json'},...mediaFiles.filter(file=>manifest.prompts.some(prompt=>prompt.attachments.some(a=>a.transferName===file.name)))];
    const accepted=await libraryP2P.shareFiles(files);
    setP2pStatus(`Shared ${accepted} files · waiting for recipient`);
    Alert.alert('Library snapshot sent',`${manifest.prompts.length} prompts and ${manifest.totalAttachments} media attachments were offered to the connected device.`);

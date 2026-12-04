@@ -37,7 +37,9 @@ jobs:
             known_check='✖ Check for Expo SDK versions affected by Hermes V1 regressions'
             unexpected_checks=$(grep -F '✖ Check' expo-doctor.clean.log | grep -Fv "$known_check" || true)
             known_check_count=$(grep -Fc "$known_check" expo-doctor.clean.log || true)
-            if [ -z "$unexpected_checks" ] && [ "$known_check_count" -ge 1 ] && grep -Fq '21/22 checks passed' expo-doctor.clean.log && grep -Fq 'This project uses Hermes V1 with expo@56' expo-doctor.clean.log && ! node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; process.exit(d['react-native-worklets']||d['react-native-reanimated']?1:0)"; then
+            has_worklets=$(node -e "const p=require('./package.json'); const d={...p.dependencies,...p.devDependencies}; console.log(Boolean(d['react-native-worklets']||d['react-native-reanimated']))")
+            echo "Expo Doctor known-check count: $known_check_count; worklets/reanimated direct dependency: $has_worklets"
+            if [ -z "$unexpected_checks" ] && [ "$known_check_count" -ge 1 ] && grep -Fq '21/22 checks passed' expo-doctor.clean.log && grep -Fq 'This project uses Hermes V1 with expo@56' expo-doctor.clean.log && [ "$has_worklets" = "false" ]; then
               echo 'Only the explicitly recognized Hermes V1 advisory remains; no worklets/reanimated package is installed directly. Continuing with TypeScript checks.'
             else
               echo 'Expo Doctor reported an unrecognized issue; failing CI.'

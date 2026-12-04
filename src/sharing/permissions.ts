@@ -97,16 +97,52 @@ export function assertManifestCompatible(value: unknown): asserts value is Share
   if (manifest.protocol !== 'adnan-library-share' || manifest.protocolVersion !== 1) {
     throw new Error('Unsupported library share protocol version.');
   }
-  if (!manifest.shareId || !manifest.ownerDeviceId || !Array.isArray(manifest.prompts)) {
-    throw new Error('The shared library manifest is incomplete.');
+  if (typeof manifest.shareId !== 'string' || manifest.shareId.length > 160 ||
+      typeof manifest.ownerDeviceId !== 'string' || manifest.ownerDeviceId.length > 160 ||
+      typeof manifest.libraryName !== 'string' || manifest.libraryName.length > 160 ||
+      !manifest.createdAt || !Array.isArray(manifest.prompts) ||
+      !Array.isArray(manifest.permissions) || !manifest.scope ||
+      !Number.isSafeInteger(manifest.totalAttachments) || manifest.totalAttachments < 0) {
+    throw new Error('The shared library manifest is incomplete or malformed.');
   }
-  if (manifest.prompts.length > 100_000) {
-    throw new Error('This library share exceeds the supported prompt limit.');
+  if (manifest.prompts.length > 100_000 || manifest.totalAttachments > 10_000) {
+    throw new Error('This library share exceeds the supported prompt or attachment limit.');
   }
+  const allowedPermissions: SharePermission[] = [
+    'view_library', 'view_prompt_content', 'view_attachments', 'copy_prompts',
+    'download_attachments', 'import_prompts', 'import_media', 'view_versions',
+  ];
+  if (manifest.permissions.some(permission => !allowedPermissions.includes(permission))) {
+    throw new Error('The shared library contains an unknown permission.');
+  }
+  const ids = new Set<number>();
+  const transferNames = new Set<string>();
+  let attachmentCount = 0;
   for (const prompt of manifest.prompts) {
-    if (!prompt || typeof prompt.id !== 'number' || typeof prompt.title !== 'string' ||
-        typeof prompt.category !== 'string' || !Array.isArray(prompt.attachments)) {
+    if (!prompt || !Number.isSafeInteger(prompt.id) || prompt.id < 0 || ids.has(prompt.id) ||
+        typeof prompt.title !== 'string' || prompt.title.length > 500 ||
+        typeof prompt.category !== 'string' || prompt.category.length > 120 ||
+        (prompt.body !== undefined && (typeof prompt.body !== 'string' || prompt.body.length > 200_000)) ||
+        !Array.isArray(prompt.attachments) || prompt.attachments.length > 50 ||
+        (prompt.tags !== undefined && (!Array.isArray(prompt.tags) || prompt.tags.length > 100))) {
       throw new Error('The shared library contains an invalid prompt record.');
     }
+    ids.add(prompt.id);
+    for (const attachment of prompt.attachments) {
+      attachmentCount++;
+      if (!attachment || typeof attachment.id !== 'string' || typeof attachment.name !== 'string' ||
+          attachment.name.length > 240 || !['image', 'video', 'other'].includes(attachment.mediaType) ||
+          (attachment.size !== undefined && (!Number.isSafeInteger(attachment.size) || attachment.size < 0 || attachment.size > 512 * 1024 * 1024)) ||
+          (attachment.transferName !== undefined && (!/^[a-z0-9][a-z0-9._-]{0,179}$/i.test(attachment.transferName) || attachment.transferName.includes('..')))) {
+        throw new Error('The shared library contains an invalid attachment record.');
+      }
+      if (attachment.transferName) {
+        if (transferNames.has(attachment.transferName)) throw new Error('The shared library contains duplicate transfer filenames.');
+        transferNames.add(attachment.transferName);
+      }
+    }
+  }
+  if (attachmentCount !== manifest.totalAttachments) {
+    throw new Error('The shared library attachment count does not match its manifest.');
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "adnan-prompt-library",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "private": true,
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
@@ -10,21 +10,31 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "expo": "~54.0.0",
-    "expo-sqlite": "~16.0.9",
-    "expo-clipboard": "~8.0.7",
-    "expo-status-bar": "~3.0.9",
-    "react": "19.1.0",
-    "react-native": "0.81.5",
-    "react-native-safe-area-context": "~5.6.0",
-    "expo-image-picker": "~17.0.8",
-    "expo-file-system": "~19.0.11",
-    "expo-video": "~3.0.16",
-    "expo-document-picker": "~14.0.7",
-    "expo-sharing": "~14.0.7"
+    "expo": "~56.0.18",
+    "expo-sqlite": "~56.0.6",
+    "expo-clipboard": "~56.0.4",
+    "expo-status-bar": "~56.0.4",
+    "react": "19.2.3",
+    "react-native": "0.85.3",
+    "react-native-safe-area-context": "~5.7.0",
+    "expo-image-picker": "~56.0.25",
+    "expo-file-system": "~56.0.11",
+    "expo-video": "~56.1.4",
+    "expo-document-picker": "~56.0.4",
+    "expo-sharing": "~56.0.27",
+    "expo-crypto": "~56.0.5",
+    "expo-secure-store": "~56.0.4",
+    "expo-camera": "~56.0.8",
+    "expo-network": "~56.0.5",
+    "react-native-svg": "15.15.4",
+    "react-native-qrcode-svg": "^6.3.1",
+    "b4a": "^1.8.0",
+    "react-native-b4a": "^0.0.4",
+    "react-native-bare-kit": "^0.14.0"
   },
   "devDependencies": {
-    "@types/react": "~19.1.10",
-    "typescript": "~5.9.2"
+    "@types/react": "~19.2.10",
+    "typescript": "~5.9.3",
+    "bare-pack": "^2.0.1"
   }
 }

@@ -12,7 +12,7 @@
       "adnanprompts"
     ],
     "android": {
-      "package": "com.adnan.promptlibrary",
+      "package": "com.oryncraft",
       "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",

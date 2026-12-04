@@ -19,13 +19,15 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Local usage tracking, prompt version history, starter templates and JSON backup export/import
 
 ## Backup, selective export and phone-to-phone restore
-- Export only the prompts selected with long-press multi-select, the currently filtered category, or the entire library.
-- Selected-prompt export is also available directly in the multi-select action bar.
-- Backups are JSON files opened through the native share sheet, where the user can save them to Files/Downloads or send them to another device.
-- Import a backup JSON file with the system file picker on the receiving phone.
-- Full-media backups embed the available image/video attachment bytes, so imported prompts can restore their attachments into the new phone's private storage.
-- Prompt text, categories, collections, tags, favourites, usage metadata and prompt version history are included. Older text-only JSON backups remain importable; they cannot recreate media bytes that were never included.
-- Large libraries with many videos can produce large backup files. Keep enough free storage on both devices and transfer the JSON file using a trusted method.
+- A visual Export Library flow offers selected prompts, one category, or the entire library.
+- Choose whether to include image/video attachments and prompt version history. Media-inclusive backups can be large.
+- Create a portable JSON backup and use the Android share sheet to save it or send it to another device.
+- Export a readable Markdown file when you only need prompt text for notes or sharing.
+- Import opens a preview before changing the library, showing prompt count and possible duplicates.
+- Choose to skip matching duplicates or import everything. Matching uses title, body, and category.
+- Import restores prompt content, available media, categories, collections, usage metadata, and version history.
+- Older JSON prompt backups remain supported. Imported data is added; existing library content is not automatically erased.
+- Keep enough free storage for media-heavy backups and transfer them using a trusted method.
 
 
 ## Android install and updates

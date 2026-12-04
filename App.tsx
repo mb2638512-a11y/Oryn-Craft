@@ -33,7 +33,8 @@ export default function App(){
  const [aiTarget,setAiTarget]=useState<'chatgpt'|'gemini'|'flow'|null>(null);
  const [transferOpen,setTransferOpen]=useState(false),[transferScope,setTransferScope]=useState<'selected'|'category'|'all'>('all'),[transferCategory,setTransferCategory]=useState('AI'),[includeMedia,setIncludeMedia]=useState(true),[includeHistory,setIncludeHistory]=useState(true),[transferBusy,setTransferBusy]=useState(false);
  const [importCandidate,setImportCandidate]=useState<any>(null),[importFileName,setImportFileName]=useState(''),[importDuplicateCount,setImportDuplicateCount]=useState(0);
- const [connectOpen,setConnectOpen]=useState(false),[connectMode,setConnectMode]=useState<'share'|'join'>('share'),[joinCode,setJoinCode]=useState(''),[shareCode,setShareCode]=useState(''),[p2pBusy,setP2pBusy]=useState(false),[p2pStatus,setP2pStatus]=useState('Not connected'),[peerConnected,setPeerConnected]=useState(false),[scanOpen,setScanOpen]=useState(false);
+ const [connectOpen,setConnectOpen]=useState(false),[connectMode,setConnectMode]=useState<'share'|'join'|'devices'>('share'),[joinCode,setJoinCode]=useState(''),[shareCode,setShareCode]=useState(''),[p2pBusy,setP2pBusy]=useState(false),[p2pStatus,setP2pStatus]=useState('Not connected'),[peerConnected,setPeerConnected]=useState(false),[scanOpen,setScanOpen]=useState(false),[scanTarget,setScanTarget]=useState<'share'|'pair'>('share');
+ const [pairCode,setPairCode]=useState(''),[pairJoinCode,setPairJoinCode]=useState(''),[pairedDevices,setPairedDevices]=useState<any[]>([]);
  const [shareAllowMedia,setShareAllowMedia]=useState(true),[shareAllowImport,setShareAllowImport]=useState(false),[shareAllowHistory,setShareAllowHistory]=useState(true);
  const [incomingTransfer,setIncomingTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null);
  const [sharedImport,setSharedImport]=useState<{manifest:SharedLibraryManifest;mediaByName:Record<string,string>}|null>(null),[sharedImportIds,setSharedImportIds]=useState<number[]>([]);
@@ -66,6 +67,17 @@ export default function App(){
     else if(event.state==='peer-disconnected'||event.state==='peer-session-ended'){setPeerConnected(false);setP2pStatus('Peer disconnected');}
     else if(event.state==='joined'){setP2pStatus('Joining peer network…');}
     else if(event.state==='connection-type'){setP2pStatus(event.connectionType==='relay'?'Connected through relay':'Connected directly');}
+   }else if(event.type==='remember-requested'){
+    Alert.alert('Pair this device?',`${event.displayName} wants to add this phone as a trusted device. Only approve if you recognize the other phone.`,[
+     {text:'Decline',style:'cancel',onPress:()=>libraryP2P.rememberVote({transferId:event.transferId,peerKey:event.peerKey,vote:'no',isMine:false}).catch(()=>{})},
+     {text:'Pair device',onPress:()=>libraryP2P.rememberVote({transferId:event.transferId,peerKey:event.peerKey,vote:'remember',isMine:false}).then(()=>loadPairedDevices()).catch(error=>Alert.alert('Pairing failed',String(error)))}
+    ]);
+   }else if(event.type==='remember-confirmed'){
+    setP2pStatus('Trusted device paired successfully');loadPairedDevices();
+   }else if(event.type==='remember-declined'){
+    setP2pStatus('Pairing request was declined');
+   }else if(event.type==='pairing-peer-connected'){
+    setP2pStatus('Pairing handshake established · waiting for approval');
    }else if(event.type==='transfer-ready'){
     const files=event.files.filter(file=>file.kind==='file').map(file=>({fileId:file.id,name:file.name,size:file.size}));
     if(files.some(file=>file.name==='adnan-library-manifest.json')){
@@ -79,7 +91,31 @@ export default function App(){
   return unsubscribe;
  },[]);
 
- async function openQrScanner(){const permission=cameraPermission?.granted?cameraPermission:await requestCameraPermission();if(permission.granted)setScanOpen(true);else Alert.alert('Camera permission required','Allow camera access to scan a library connection QR code.');}
+ async function openQrScanner(target:'share'|'pair'='share'){setScanTarget(target);const permission=cameraPermission?.granted?cameraPermission:await requestCameraPermission();if(permission.granted)setScanOpen(true);else Alert.alert('Camera permission required','Allow camera access to scan a library connection QR code.');}
+
+ async function loadPairedDevices(){
+  try{const peers=await libraryP2P.rememberedDevices();setPairedDevices(peers);}
+  catch(error){setP2pStatus(error instanceof Error?error.message:'Could not load trusted devices.');}
+ }
+ async function createPairingCode(){
+  setP2pBusy(true);
+  try{const code=await libraryP2P.hostPairing();setPairCode(code);setP2pStatus('Waiting for a device to request pairing');}
+  catch(error){Alert.alert('Could not create pairing code',error instanceof Error?error.message:'Please try again.');}
+  finally{setP2pBusy(false)}
+ }
+ async function joinPairingCode(){
+  setP2pBusy(true);
+  try{await libraryP2P.joinPairing(pairJoinCode);setP2pStatus('Pairing with the trusted device…');}
+  catch(error){Alert.alert('Pairing failed',error instanceof Error?error.message:'Check the code and try again.');}
+  finally{setP2pBusy(false)}
+ }
+ async function forgetPairedDevice(peerKey:string){
+  Alert.alert('Forget trusted device?','This device will no longer be remembered by this phone.',[
+   {text:'Cancel',style:'cancel'},
+   {text:'Forget',style:'destructive',onPress:async()=>{try{await libraryP2P.forgetDevice(peerKey);await loadPairedDevices();}catch(error){Alert.alert('Could not forget device',String(error));}}}
+  ]);
+ }
+
  async function createLibraryShareCode(){
   setP2pBusy(true);setP2pStatus('Starting secure P2P engine…');
   try{const code=await libraryP2P.createShareCode();setShareCode(code);setPeerConnected(false);setP2pStatus('Waiting for another device to connect');}
@@ -321,7 +357,7 @@ export default function App(){
    <Pressable disabled={p2pBusy||(!shareCode&&!joinCode)} onPress={endLibraryConnection} style={{padding:10,alignItems:'center',marginTop:3}}><Text style={{fontSize:10,color:C.red,fontWeight:'900'}}>End P2P session</Text></Pressable>
    <Pressable onPress={()=>setConnectOpen(false)} style={{padding:10,alignItems:'center'}}><Text style={s.actionDesc}>Close</Text></Pressable>
   </View></View></Modal>
-  <Modal visible={scanOpen} animationType="slide" onRequestClose={()=>setScanOpen(false)}><View style={{flex:1,backgroundColor:'#05070D'}}><View style={{padding:18,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{fontSize:17,color:'#FFF',fontWeight:'900'}}>Scan connection QR</Text><Pressable onPress={()=>setScanOpen(false)}><Text style={{fontSize:25,color:'#FFF'}}>×</Text></Pressable></View><CameraView style={{flex:1}} barcodeScannerSettings={{barcodeTypes:['qr']}} onBarcodeScanned={({data})=>{setScanOpen(false);const match=data.match(/[0-9a-f]{64}/i);if(match)setJoinCode(match[0].toLowerCase());else Alert.alert('Invalid QR','This QR does not contain a supported Adnan Prompt Library join code.')}}/><Text style={{color:'#AEB5C7',textAlign:'center',padding:20}}>Place the QR code inside the camera frame.</Text></View></Modal>
+  <Modal visible={scanOpen} animationType="slide" onRequestClose={()=>setScanOpen(false)}><View style={{flex:1,backgroundColor:'#05070D'}}><View style={{padding:18,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{fontSize:17,color:'#FFF',fontWeight:'900'}}>Scan connection QR</Text><Pressable onPress={()=>setScanOpen(false)}><Text style={{fontSize:25,color:'#FFF'}}>×</Text></Pressable></View><CameraView style={{flex:1}} barcodeScannerSettings={{barcodeTypes:['qr']}} onBarcodeScanned={({data})=>{setScanOpen(false);const match=data.match(/[0-9a-f]{64}/i);if(match){if(scanTarget==='pair')setPairJoinCode(match[0].toLowerCase());else setJoinCode(match[0].toLowerCase());}else Alert.alert('Invalid QR','This QR does not contain a supported Adnan Prompt Library join code.')}}/><Text style={{color:'#AEB5C7',textAlign:'center',padding:20}}>Place the QR code inside the camera frame.</Text></View></Modal>
   <Modal visible={!!sharedImport} animationType="slide" transparent onRequestClose={()=>setSharedImport(null)}><View style={s.detailShade}><View style={[s.composerCard,{maxHeight:'92%'}]}>
    <View style={s.modalHead}><View><Text style={s.modalEyebrow}>SEPARATE CONNECTED LIBRARY</Text><Text style={s.modalTitle}>{sharedImport?.manifest.libraryName||'Shared library'}</Text></View><Pressable onPress={()=>setSharedImport(null)} style={s.closeBtn}><Text style={s.closeTxt}>×</Text></Pressable></View>
    <Text style={s.actionDesc}>{sharedImport?.manifest.prompts.length||0} prompts · {sharedImport?.manifest.totalAttachments||0} attachments · received as a separate snapshot</Text>

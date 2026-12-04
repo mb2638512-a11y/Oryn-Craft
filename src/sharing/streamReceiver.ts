@@ -79,7 +79,7 @@ export async function applyIncomingStreamBatch(
   if (envelope.protocol !== 'oryn-sync' || envelope.protocolVersion !== 1) throw new Error('Unsupported sync protocol.');
   if (!envelope.streamId.trim() || !envelope.senderDeviceId.trim() || !envelope.receiverDeviceId.trim() || !localDeviceId.trim()) throw new Error('Sync envelope identity is incomplete.');
   if (envelope.receiverDeviceId !== localDeviceId || envelope.senderDeviceId === localDeviceId) throw new Error('Sync envelope is addressed to a different device.');
-  if (envelope.events.length > 500) throw new Error('Incoming sync batch is too large.');
+  if (!Array.isArray(envelope.events) || envelope.events.length > 500) throw new Error('Incoming sync batch is too large.');
   if (!Number.isSafeInteger(envelope.afterSeq) || envelope.afterSeq < 0) throw new Error('Incoming sync cursor is invalid.');
 
   await ensureStreamReceiverSchema(db);
@@ -94,13 +94,13 @@ export async function applyIncomingStreamBatch(
     const storedCursor = saved?.last_committed_seq ?? 0;
     if (envelope.afterSeq > storedCursor) throw new Error('Sender skipped events; receiver cursor is behind the requested batch.');
     let cursor = storedCursor;
+    committedThroughSeq = storedCursor;
 
     for (const event of envelope.events) {
-      if (!Number.isSafeInteger(event.seq) || event.seq <= cursor) {
-        if (event.seq <= storedCursor) continue;
-        throw new Error('Incoming event sequence is invalid.');
-      }
-      if (event.schemaVersion !== 1 || !event.eventId || event.originDeviceId !== envelope.senderDeviceId) {
+      if (!Number.isSafeInteger(event.seq) || event.seq <= 0) throw new Error('Incoming event sequence is invalid.');
+      if (event.seq <= storedCursor) continue;
+      if (event.seq !== cursor + 1) throw new Error('Incoming event sequence contains a gap; refusing a non-contiguous ACK.');
+      if (event.schemaVersion !== 1 || typeof event.eventId !== 'string' || event.eventId.length > 128 || !event.eventId || event.originDeviceId !== envelope.senderDeviceId || typeof event.entityId !== 'string' || !event.entityId || event.entityId.length > 180 || !event.payload || typeof event.payload !== 'object' || Array.isArray(event.payload)) {
         throw new Error('Incoming event identity or schema is invalid.');
       }
       if (event.operation !== 'upsert' && event.operation !== 'delete') throw new Error('Incoming event operation is invalid.');

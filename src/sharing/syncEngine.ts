@@ -45,10 +45,6 @@ export interface SyncEngineOptions {
   batchSize?: number;
   journal: SyncJournalPort;
   adapters: SyncTransportAdapter[];
-  getAvailability(): Promise<Omit<TransportAvailability,
-    'internetPeerReachable' | 'localNetworkPeerReachable' |
-    'nearbyPeerReachable' | 'wifiDirectPeerReachable' |
-    'bluetoothPeerReachable'>>;
   /** Must authenticate the peer before any journal payload is exchanged. */
   authenticatePeer(peer: SyncPeer): Promise<boolean>;
   onTransportChange?(transport: SyncTransport, detail: string): void;

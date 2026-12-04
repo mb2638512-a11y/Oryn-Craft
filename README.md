@@ -7,6 +7,9 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Local SQLite storage with automatic migrations for existing installations
 - Create, edit, duplicate, favourite, delete and search prompts
 - Built-in categories plus user-created custom categories
+- Named collections/projects for organizing prompts by client, product or workflow
+- Collection filters and collection-aware backup/restore
+- Long-press multi-select with bulk favourite and bulk delete
 - Tags, tag filters, newest/A–Z/most-used sorting
 - Attach multiple images and videos to a prompt
 - Selected media is copied into the app's private document storage, so it survives app restarts
@@ -14,11 +17,13 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - One-tap copy, copy with title, copy as Markdown, native share sheet, and interactive "Use prompt" workflow
 - Fill `{{variables}}` with values, preview the completed prompt, copy it or save it as a customized prompt
 - Local usage tracking so frequently used prompts can be sorted to the top
+- Prompt version history: every edit saves a previous snapshot, with one-tap restore
 - Starter templates and JSON backup export/import
-- Custom categories are included in JSON backups
+- Custom categories, collections and prompt usage metadata are included in JSON backups
+- Prompt version history remains stored locally in SQLite
 
 ## Backup limitation
-The JSON backup contains prompt text, categories, tags, favourites, usage metadata and local attachment references. It does **not** embed the actual image/video file bytes. When moving to another phone, media files must be transferred separately; JSON import alone restores prompt text and metadata, not the media files.
+The JSON backup contains prompt text, categories, collections, tags, favourites, usage metadata and local attachment references. It does **not** embed the actual image/video file bytes. When moving to another phone, media files must be transferred separately; JSON import alone restores prompt text and metadata, not the media files.
 
 ## Stack
 - Expo SDK 54, React Native 0.81, React 19 and TypeScript
@@ -45,4 +50,4 @@ eas build --platform android --profile preview
 An EAS account is needed for cloud APK builds. A local Android build can also be configured with the Android SDK and Gradle.
 
 ## Verification status
-The source and feature updates are committed to GitHub. No APK has been generated and no physical-device or runtime test has yet been completed. The GitHub Actions typecheck run has not yet been observed; build, TypeScript and on-device media-permission/storage checks remain required before release.
+The source updates are committed to GitHub. No APK has been generated and no physical-device or runtime test has yet been completed. The TypeScript workflow must pass before release; on-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions and file cleanup. Video attachments currently display as local attachment tiles; in-app video playback is not implemented.

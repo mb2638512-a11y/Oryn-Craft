@@ -13,10 +13,9 @@ import {
   type WorkerClient,
 } from '@altersend/core';
 
-declare const require: (path: string) => number;
+import workletBundle from '../../bundles/app-android.bundle.js';
 
 const DEVICE_SECRET_KEY = 'adnan.library.device.secret';
-const WORKLET_BUNDLE = require('../../bundles/app-android.bundle.js');
 
 type Listener = (event: RendererTransferEvent) => void;
 
@@ -25,7 +24,8 @@ function nativePath(uri: string): string {
 }
 
 async function ensureDirectory(uri: string): Promise<void> {
-  await FileSystem.makeDirectoryAsync(uri, { idempotent: true, intermediates: true });
+  const info = await FileSystem.getInfoAsync(uri);
+  if (!info.exists) await FileSystem.makeDirectoryAsync(uri, { intermediates: true });
 }
 
 class LibraryP2PClient {
@@ -73,7 +73,7 @@ class LibraryP2PClient {
 
       const worklet = new Worklet();
       this.worklet = worklet;
-      worklet.start('/adnan-library-p2p.bundle', WORKLET_BUNDLE, args);
+      worklet.start('/adnan-library-p2p.bundle', workletBundle, args);
 
       const client = createTransferWorkerClient(
         worklet.IPC as unknown as TransferWorkerProcess,

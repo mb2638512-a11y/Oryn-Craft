@@ -29,7 +29,7 @@ export async function requestNearbyPermissions():Promise<void>{
  if(api>=29&&api<=32)permissions.push('android.permission.ACCESS_FINE_LOCATION');
  if(api<=28)permissions.push('android.permission.ACCESS_COARSE_LOCATION');
  if(permissions.length){
-  const result=await PermissionsAndroid.requestMultiple(permissions as any) as Promise<Record<string,string>>;
+  const result=(await PermissionsAndroid.requestMultiple(permissions as any)) as Record<string,string>;
   const denied=permissions.filter(permission=>result[permission]!==PermissionsAndroid.RESULTS.GRANTED);
   if(denied.length)throw new Error('Nearby permission denied: '+denied.join(', '));
  }

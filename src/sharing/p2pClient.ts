@@ -131,7 +131,15 @@ class LibraryP2PClient {
     await client.join(topic);
   }
 
-  async sendStreamMessage(peerKey: string, messageId: string, payload: string): Promise<boolean> {\n    if (!/^[0-9a-f]{64}$/i.test(peerKey)) throw new Error('Invalid paired peer identity.');\n    if (!messageId || messageId.length > 128) throw new Error('Invalid stream message ID.');\n    if (!payload || payload.length > 60_000) throw new Error('Stream message payload exceeds 60 KB.');\n    const result = await (await this.getClient()).sendStreamMessage(peerKey, messageId, payload);\n    return result.delivered;\n  }\n\n  async shareFiles(files: Array<{ path: string; name: string }>): Promise<number> {
+  async sendStreamMessage(peerKey: string, messageId: string, payload: string): Promise<boolean> {
+    if (!/^[0-9a-f]{64}$/i.test(peerKey)) throw new Error('Invalid paired peer identity.');
+    if (!messageId || messageId.length > 128) throw new Error('Invalid stream message ID.');
+    if (!payload || payload.length > 60_000) throw new Error('Stream message payload exceeds 60 KB.');
+    const result = await (await this.getClient()).sendStreamMessage(peerKey, messageId, payload);
+    return result.delivered;
+  }
+
+  async shareFiles(files: Array<{ path: string; name: string }>): Promise<number> {
     if (!Array.isArray(files) || files.length === 0) {
       throw new Error('Choose at least one file to send.');
     }

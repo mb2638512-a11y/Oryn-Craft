@@ -577,7 +577,7 @@ async function applyImport(skipDuplicates:boolean){
   const networkSub=Network.addNetworkStateListener(state=>{if(state.isConnected)retry();});
   const interval=setInterval(retry,60_000);
   return()=>{appSub.remove();networkSub.remove();clearInterval(interval);};
- },[db,streamMemberships]);
+ },[db,streamMemberships,streamLabs]);
  async function syncStreamLabWithDevice(lab:StreamLab,device:any){
   if(!db){Alert.alert('Please wait','Local library is still loading.');return;}
   if(device.blocked){Alert.alert('Device blocked','Unblock this trusted device before syncing.');return;}

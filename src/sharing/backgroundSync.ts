@@ -5,6 +5,7 @@ import * as TaskManager from 'expo-task-manager';
 import { libraryP2P } from './p2pClient';
 import { listStreamLabMemberships } from './streamMemberships';
 import { syncLibraryWithTrustedPeer } from './streamSyncService';
+import { isNearbyPeerConnected } from './nearbyTransport';
 
 export const ORYN_STREAM_BACKGROUND_TASK = 'oryn-stream-lab-background-sync';
 
@@ -21,8 +22,11 @@ if (!TaskManager.isTaskDefined(ORYN_STREAM_BACKGROUND_TASK)) {
       started = true;
       for (const member of memberships) {
         try {
-          await libraryP2P.connectWithCode(member.topic);
-          await libraryP2P.waitForPeerConnected(member.peerPublicKey, 12_000);
+          if (!libraryP2P.isPeerConnected(member.peerPublicKey) && !isNearbyPeerConnected(member.peerPublicKey)) {
+            await libraryP2P.connectWithCode(member.topic);
+            await libraryP2P.waitForPeerConnected(member.peerPublicKey, 12_000);
+          }
+          if (!libraryP2P.isPeerConnected(member.peerPublicKey) && !isNearbyPeerConnected(member.peerPublicKey)) continue;
           await syncLibraryWithTrustedPeer(db, localDeviceId, member.remoteDeviceId, member.peerPublicKey, member.labId, member.labId,
             (target,id,payload) => libraryP2P.sendStreamMessage(target,id,payload));
         } catch {

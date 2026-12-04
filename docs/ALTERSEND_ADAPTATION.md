@@ -2,7 +2,7 @@
 
 ## Goal
 
-Add private device-to-device library sharing to Adnan Prompt Library. A recipient's shared library is a separate, read-only-by-default view. Importing is an explicit copy into the recipient's own SQLite library; it never silently merges or overwrites the owner's data.
+Add private device-to-device library sharing to Elaris. A recipient's shared library is a separate, read-only-by-default view. Importing is an explicit copy into the recipient's own SQLite library; it never silently merges or overwrites the owner's data.
 
 ## Upstream architecture studied
 
@@ -17,7 +17,7 @@ The upstream repository is pinned as a Git submodule at `vendor/altersend` (comm
 
 ## Compatibility constraint
 
-Adnan Prompt Library has been upgraded to Expo SDK 56, React 19.2.3, and React Native 0.85.3 to align with the pinned AlterSend mobile runtime. The app retains its existing local SQLite database and legacy file-system API usage while adding the Bare worklet runtime. SDK 56 uses the New Architecture. We intentionally do not add `react-native-worklets` or `react-native-reanimated` in this migration because Expo documents a Hermes V1 memory regression for those packages on SDK 56.
+Elaris has been upgraded to Expo SDK 56, React 19.2.3, and React Native 0.85.3 to align with the pinned AlterSend mobile runtime. The app retains its existing local SQLite database and legacy file-system API usage while adding the Bare worklet runtime. SDK 56 uses the New Architecture. We intentionally do not add `react-native-worklets` or `react-native-reanimated` in this migration because Expo documents a Hermes V1 memory regression for those packages on SDK 56.
 
 The P2P engine runs in an isolated Bare worklet. `src/sharing/p2pClient.ts` starts it, initializes the device secret through Expo SecureStore, and exposes the upstream typed RPC client. Android build scripts build the pinned `drive` and `core` packages, pack the worklet, and link the native addons. Do not replace the current SQLite layer.
 

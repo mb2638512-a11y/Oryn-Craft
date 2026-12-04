@@ -19,7 +19,7 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Local usage tracking so frequently used prompts can be sorted to the top
 - Prompt version history: every edit saves a previous snapshot, with one-tap restore
 - Starter templates and JSON backup export/import
-- Custom categories, collections and prompt usage metadata are included in JSON backups
+- Custom categories, collections, prompt usage metadata and previous prompt versions are included in JSON backups
 - Prompt version history remains stored locally in SQLite
 
 ## Backup limitation

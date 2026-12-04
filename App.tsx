@@ -18,7 +18,7 @@ import { appendStreamJournalEvent, ensureStreamJournalSchema } from './src/shari
 import { exchangeStreamIdentity, handleIncomingStreamWireMessage } from './src/sharing/streamWire';
 import { syncLibraryWithTrustedPeer } from './src/sharing/streamSyncService';
 import { ensureStreamBackgroundSync } from './src/sharing/backgroundSync';
-import { acceptNearbyConnection, addNearbyListener, decodeNearbyMessage, nearbyPeerForEndpoint, registerNearbyTrustedPeer, rejectNearbyConnection, requestNearbyConnection, requestNearbyPermissions, sendNearbyMessage, startNearbyAdvertising, startNearbyDiscovery, stopNearbyAll, unregisterNearbyEndpoint } from './src/sharing/nearbyTransport';
+import { acceptNearbyConnection, addNearbyListener, decodeNearbyMessage, isNearbyPeerConnected, nearbyPeerForEndpoint, registerNearbyTrustedPeer, rejectNearbyConnection, requestNearbyConnection, requestNearbyPermissions, sendNearbyMessage, startNearbyAdvertising, startNearbyDiscovery, stopNearbyAll, unregisterNearbyEndpoint } from './src/sharing/nearbyTransport';
 import { acceptIncomingStreamInvite, listStreamLabMemberships, saveOutgoingStreamInvite, updateStreamInviteResponse, revokeStreamLabMembership, type StreamLabMembership } from './src/sharing/streamMemberships';
 import { createStreamLab, deleteStreamLab, ensureStreamLabsSchema, listStreamLabs, updateStreamLab, type StreamLab } from './src/sharing/streamLabs';
 import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';

@@ -104,6 +104,14 @@ export async function applyIncomingStreamBatch(
         throw new Error('Incoming event identity or schema is invalid.');
       }
       if (event.operation !== 'upsert' && event.operation !== 'delete') throw new Error('Incoming event operation is invalid.');
+      const labScope = await db.getFirstAsync<{scope_kind:string;scope_value:string}>('SELECT scope_kind,scope_value FROM stream_labs WHERE id=?',envelope.streamId);
+      if (!labScope) throw new Error('This Stream Lab does not exist on the receiving device.');
+      const eventCategory = event.operation === 'upsert' ? event.payload.category : event.payload.category;
+      const eventCollection = event.operation === 'upsert' ? event.payload.collection : event.payload.collection;
+      if (labScope.scope_kind === 'category' && (typeof eventCategory !== 'string' || eventCategory !== labScope.scope_value)) throw new Error('Incoming event is outside this Stream Lab category scope.');
+      if (labScope.scope_kind === 'collection' && (typeof eventCollection !== 'string' || eventCollection !== labScope.scope_value)) throw new Error('Incoming event is outside this Stream Lab collection scope.');
+      if (!['all','category','collection'].includes(labScope.scope_kind)) throw new Error('This Stream Lab has an unsupported scope policy.');
+
       if (!Number.isFinite(Date.parse(event.occurredAt))) throw new Error('Incoming event timestamp is invalid.');
 
       const duplicate = await db.getFirstAsync<{ event_id: string }>(

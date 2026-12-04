@@ -33,7 +33,7 @@ export interface TransportDecision {
   reason: string;
 }
 
-const FALLBACK_ORDER: SyncTransport[] = [
+const FALLBACK_ORDER: Array<Exclude<SyncTransport, 'queued-offline'>> = [
   'internet',
   'local-network',
   'nearby-connections',

@@ -42,7 +42,7 @@ export default function App(){
  function renderPrompt({item:p}:{item:Prompt}){return <Pressable style={s.card} onPress={()=>setDetail(p)}>
   <View style={s.cardTop}><View style={s.pill}><Text style={s.pillText}>{p.category.toUpperCase()}</Text></View><Pressable onPress={()=>favorite(p)} hitSlop={10}><Text style={[s.star,p.favorite===1&&{color:C.gold}]}>{p.favorite?'★':'☆'}</Text></Pressable></View>
   <Text style={s.cardTitle}>{p.title}</Text><Text style={s.cardBody} numberOfLines={3}>{p.body}</Text>
-  {!!p.tags&&<View style={s.tags}>{parseTags(p.tags).slice(0,4).map(t=><Text key={t} style={s.tag}>#{t}</Text>)}</View>}
+  {!!p.tags&&<View style={s.tags}>{parseTags(p.tags).slice(0,4).map(t=><Pressable key={t} onPress={()=>setTagFilter(t)}><Text style={s.tag}>#{t}</Text></Pressable>)}</View>}
   <View style={s.cardBottom}><Text style={s.tapHint}>TAP TO OPEN DETAILS</Text><Pressable style={s.copyBtn} onPress={()=>copy(p.body)}><Text style={s.copyLabel}>▣  Copy</Text></Pressable></View>
  </Pressable>}
  return <View style={s.root}><StatusBar barStyle="light-content" backgroundColor={C.bg}/>

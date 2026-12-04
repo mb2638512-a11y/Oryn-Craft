@@ -1,11 +1,15 @@
 {
   "expo": {
-    "name": "Elaris",
-    "slug": "elaris",
+    "name": "ORYN",
+    "slug": "oryn",
     "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "scheme": "elaris",
+    "scheme": [
+      "oryn",
+      "elaris",
+      "adnanprompts"
+    ],
     "android": {
       "package": "com.adnan.promptlibrary",
       "versionCode": 5,
@@ -28,7 +32,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Elaris to attach images to your prompts.",
+          "photosPermission": "Allow ORYN to attach images to your prompts.",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -36,7 +40,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Elaris to scan library connection QR codes.",
+          "cameraPermission": "Allow ORYN to scan library connection QR codes.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

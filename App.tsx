@@ -237,7 +237,7 @@ export default function App(){
    const mediaDir=(FileSystem.documentDirectory||'')+'prompt-media/';
    await FileSystem.makeDirectoryAsync(mediaDir,{intermediates:true});
    const existing=new Set(prompts.map(prompt=>(prompt.title+'|'+prompt.body+'|'+prompt.category).toLowerCase()));
-   let added=0,updated=0,skipped=0,mediaAdded=0;
+   let added=0,updated=0,skipped=0,mediaAdded=0,deleted=0;const deletedMedia:string[]=[];
    await db.withTransactionAsync(async()=>{
     for(const prompt of selected){
      const identity=(prompt.title+'|'+(prompt.body||'')+'|'+prompt.category).toLowerCase();
@@ -278,13 +278,15 @@ export default function App(){
      if(prompt.category&&!defaultCategories.includes(prompt.category))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',prompt.category);if(prompt.collection)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',prompt.collection);
      existing.add(identity);
     }
+    if(applyRemoteDeletes&&sharedImport.manifest.permissions.includes('sync_deletions'))for(const tombstone of sharedImport.manifest.tombstones||[]){const victim=await db.getFirstAsync<{id:number;attachments:string;sync_updated_at:string|null}>('SELECT id,attachments,sync_updated_at FROM prompts WHERE sync_origin_device=? AND sync_origin_prompt_id=?',tombstone.originDeviceId,tombstone.originPromptId);if(!victim)continue;const deletedAt=Date.parse(tombstone.deletedAt)||0,localAt=Date.parse(victim.sync_updated_at||'')||0;if(deletedAt<=localAt)continue;try{for(const media of JSON.parse(victim.attachments||'[]') as Attachment[])if(media.uri)deletedMedia.push(media.uri)}catch{}await db.runAsync('DELETE FROM prompt_versions WHERE prompt_id=?',victim.id);await db.runAsync('DELETE FROM prompts WHERE id=?',victim.id);await db.runAsync('INSERT OR REPLACE INTO prompt_tombstones(origin_device,origin_prompt_id,deleted_at) VALUES(?,?,?)',tombstone.originDeviceId,tombstone.originPromptId,tombstone.deletedAt);deleted++;}
    });
+   for(const uri of deletedMedia)try{await FileSystem.deleteAsync(uri,{idempotent:true})}catch{}
    if(syncIncludeCategories)for(const name of sharedImport.manifest.categories||[])if(!defaultCategories.includes(name))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',name);
    if(syncIncludeCollections)for(const name of sharedImport.manifest.collections||[])await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',name);
    const savedCats=await db.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');setCustomCategories(savedCats.map(item=>item.name));
    const savedCollections=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');setCollections(savedCollections.map(item=>item.name));
    setSharedImport(null);setSharedImportIds([]);setSharedPromptPreview(null);setSharedCategoryFilter('All');setSharedCollectionFilter('All');setConnectOpen(false);await refresh();
-   Alert.alert('Sync complete',`${added} prompts added · ${updated} updated from the other phone · ${mediaAdded} media files restored · ${skipped} unchanged/conflicting prompts kept.`);
+   Alert.alert('Sync complete',`${added} prompts added · ${updated} updated · ${deleted} remote deletions applied · ${mediaAdded} media files restored · ${skipped} unchanged/conflicting prompts kept.`);
   }catch(error){Alert.alert('Import failed',error instanceof Error?error.message:'Could not import the selected prompts.');}
   finally{setP2pBusy(false)}
  }

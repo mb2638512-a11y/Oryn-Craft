@@ -37,7 +37,7 @@ For reliable in-place updates, the release workflow requires a persistent signin
 1. Generate a dedicated **debug/testing-only** keystore and base64-encode the file.
 2. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**.
 3. Name it `DEBUG_KEYSTORE_BASE64` and set its value to the keystore's base64 text. Keep this same key for every future release. Never publish a production signing key or reuse this testing key for Play Store production.
-4. Create and push a version tag, for example `v1.0.3`. The workflow builds a signed APK and attaches it to a prerelease on GitHub Releases.
+4. Create and push a version tag, for example `v1.0.4`. The workflow builds a signed APK and attaches it to a prerelease on GitHub Releases.
 
 The release workflow is intentionally blocked until the persistent signing secret is configured. This prevents publishing APKs with changing signatures that cannot update an existing installation. For each future update, increase both `expo.version` and `expo.android.versionCode` in `app.json`, then push the matching `vX.Y.Z` tag.
 
@@ -51,4 +51,4 @@ npm run typecheck
 ## CI and builds
 GitHub Actions checks the pinned AlterSend submodule, builds its drive/core packages, packs the Android Bare worklet, links native addons, then runs Expo Doctor and TypeScript checks. Android APK workflows include the same P2P preparation. The **Android APK** workflow creates a short-term debug APK artifact. The **Android Release** workflow creates a signed APK attached to a GitHub prerelease after the persistent signing secret is configured.
 
-No physical-device test has been completed yet. On-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions, fullscreen image viewing, local video playback and file cleanup.
+The app now requires Android 9 (API 28) or newer because the pinned AlterSend native dependency declares minSdk 28. No physical-device test has been completed yet. On-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions, fullscreen image viewing, local video playback and file cleanup.

@@ -1,7 +1,7 @@
 import { Worklet } from 'react-native-bare-kit';
 import * as SecureStore from 'expo-secure-store';
 import * as FileSystem from 'expo-file-system/legacy';
-import { AppState, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import {
   createTransferWorkerClient,
   type RendererTransferEvent,
@@ -10,7 +10,7 @@ import {
   type WorkerClient,
 } from '@altersend/core';
 
-declare const require: (path: string) => unknown;
+declare const require: (path: string) => number;
 
 const DEVICE_SECRET_KEY = 'adnan.library.device.secret';
 const WORKLET_BUNDLE = require('../../bundles/app-android.bundle.js');

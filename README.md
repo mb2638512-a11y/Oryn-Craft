@@ -51,4 +51,4 @@ eas build --platform android --profile preview
 An EAS account is needed for cloud APK builds. A local Android build can also be configured with the Android SDK and Gradle.
 
 ## Verification status
-The source updates are committed to GitHub. No APK has been generated and no physical-device or runtime test has yet been completed. The TypeScript workflow must pass before release; on-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions and file cleanup. Video attachments currently display as local attachment tiles; in-app video playback is not implemented.
+The source updates are committed to GitHub. The GitHub Actions TypeScript workflow has passed for the latest application-code commit. No APK has been generated and no physical-device or runtime test has yet been completed. On-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions, fullscreen image viewing, local video playback and file cleanup. Video playback uses `expo-video`; the JSON backup does not include the actual media file bytes.

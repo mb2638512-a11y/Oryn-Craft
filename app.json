@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Adnan Prompt Library",
-    "slug": "adnan-prompt-library",
+    "name": "Elaris",
+    "slug": "elaris",
     "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
-    "scheme": "adnanprompts",
+    "scheme": "elaris",
     "android": {
       "package": "com.adnan.promptlibrary",
       "versionCode": 5,
@@ -28,7 +28,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow Adnan Prompt Library to attach images to your prompts.",
+          "photosPermission": "Allow Elaris to attach images to your prompts.",
           "cameraPermission": false,
           "microphonePermission": false
         }
@@ -36,7 +36,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow Adnan Prompt Library to scan library connection QR codes.",
+          "cameraPermission": "Allow Elaris to scan library connection QR codes.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

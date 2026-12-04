@@ -28,20 +28,12 @@ async function bindTrustedPeerIdentity(db: SQLite.SQLiteDatabase, remoteDeviceId
   if (!remoteDeviceId.trim() || !/^[0-9a-f]{64}$/i.test(peerKey)) throw new Error('Invalid trusted peer identity binding.');
   await ensurePeerBindingSchema(db);
   await db.withTransactionAsync(async () => {
-    const byDevice = await db.getFirstAsync<{ peer_public_key: string }>(
-      'SELECT peer_public_key FROM stream_peer_bindings WHERE remote_device_id=?', remoteDeviceId,
-    );
-    const byKey = await db.getFirstAsync<{ remote_device_id: string }>(
-      'SELECT remote_device_id FROM stream_peer_bindings WHERE peer_public_key=?', peerKey.toLowerCase(),
-    );
-    if ((byDevice && byDevice.peer_public_key.toLowerCase() !== peerKey.toLowerCase()) ||
-        (byKey && byKey.remote_device_id !== remoteDeviceId)) {
+    const byDevice = await db.getFirstAsync<{ peer_public_key: string }>('SELECT peer_public_key FROM stream_peer_bindings WHERE remote_device_id=?', remoteDeviceId);
+    const byKey = await db.getFirstAsync<{ remote_device_id: string }>('SELECT remote_device_id FROM stream_peer_bindings WHERE peer_public_key=?', peerKey.toLowerCase());
+    if ((byDevice && byDevice.peer_public_key.toLowerCase() !== peerKey.toLowerCase()) || (byKey && byKey.remote_device_id !== remoteDeviceId)) {
       throw new Error('This trusted device identity is already bound to another ORYN device ID.');
     }
-    await db.runAsync(
-      'INSERT OR IGNORE INTO stream_peer_bindings(remote_device_id,peer_public_key,first_seen_at) VALUES(?,?,?)',
-      remoteDeviceId, peerKey.toLowerCase(), new Date().toISOString(),
-    );
+    await db.runAsync('INSERT OR IGNORE INTO stream_peer_bindings(remote_device_id,peer_public_key,first_seen_at) VALUES(?,?,?)', remoteDeviceId, peerKey.toLowerCase(), new Date().toISOString());
   });
 }
 
@@ -58,11 +50,31 @@ function parseWireMessage(payload: string): WireMessage {
   throw new Error('Unsupported ORYN stream wire message.');
 }
 
-/**
- * Exchanges one bounded sync envelope over the authenticated AlterSend control
- * channel. The promise resolves only when the remote device sends its durable
- * SQLite commit receipt, not when AlterSend merely queues the message.
- */
+/** Exchange stable ORYN app device IDs over the authenticated AlterSend session. */
+export async function exchangeStreamIdentity(
+  peerKey: string,
+  localDeviceId: string,
+  send: (peerKey: string, messageId: string, payload: string) => Promise<boolean>,
+  timeoutMs = 12_000,
+): Promise<string> {
+  const requestId = Crypto.randomUUID();
+  const payload = JSON.stringify({ kind: 'stream-hello', requestId, deviceId: localDeviceId } satisfies WireHello);
+  return await new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => { pendingHellos.delete(requestId); reject(new Error('Timed out waiting for the trusted device identity.')); }, timeoutMs);
+    pendingHellos.set(requestId, { peerKey: peerKey.toLowerCase(), resolve, reject, timer });
+    void send(peerKey, requestId, payload).then(delivered => {
+      if (!delivered) {
+        const pending = pendingHellos.get(requestId);
+        if (pending) { clearTimeout(pending.timer); pendingHellos.delete(requestId); reject(new Error('Peer is not currently connected.')); }
+      }
+    }).catch(error => {
+      const pending = pendingHellos.get(requestId);
+      if (pending) { clearTimeout(pending.timer); pendingHellos.delete(requestId); reject(error instanceof Error ? error : new Error(String(error))); }
+    });
+  });
+}
+
+/** Wait for the receiver's durable SQLite commit ACK, not merely transport enqueue. */
 export async function exchangeStreamEnvelope(
   peerKey: string,
   envelope: SyncEnvelope,
@@ -73,36 +85,21 @@ export async function exchangeStreamEnvelope(
   const payload = JSON.stringify({ kind: 'sync-envelope', envelope } satisfies WireEnvelope);
   if (payload.length > 60_000) throw new Error('Sync batch exceeds the 60 KB AlterSend control-message limit; reduce the batch size.');
   return await new Promise<SyncReceipt>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      pendingReceipts.delete(messageId);
-      reject(new Error('Timed out waiting for the receiver durable ACK. The batch remains queued for retry.'));
-    }, timeoutMs);
+    const timer = setTimeout(() => { pendingReceipts.delete(messageId); reject(new Error('Timed out waiting for the receiver durable ACK. The batch remains queued for retry.')); }, timeoutMs);
     pendingReceipts.set(messageId, { peerKey: peerKey.toLowerCase(), resolve, reject, timer });
     void send(peerKey, messageId, payload).then(delivered => {
       if (!delivered) {
         const pending = pendingReceipts.get(messageId);
-        if (pending) {
-          clearTimeout(pending.timer);
-          pendingReceipts.delete(messageId);
-          reject(new Error('Peer is no longer connected; sync batch remains queued.'));
-        }
+        if (pending) { clearTimeout(pending.timer); pendingReceipts.delete(messageId); reject(new Error('Peer is no longer connected; sync batch remains queued.')); }
       }
     }).catch(error => {
       const pending = pendingReceipts.get(messageId);
-      if (pending) {
-        clearTimeout(pending.timer);
-        pendingReceipts.delete(messageId);
-        reject(error instanceof Error ? error : new Error(String(error)));
-      }
+      if (pending) { clearTimeout(pending.timer); pendingReceipts.delete(messageId); reject(error instanceof Error ? error : new Error(String(error))); }
     });
   });
 }
 
-/**
- * Handles one authenticated AlterSend stream message. Incoming batches are
- * applied transactionally before the durable receipt is sent. Duplicate
- * envelopes are safe to replay after a lost ACK.
- */
+/** Authenticated incoming message dispatcher. Data events are committed before ACK. */
 export async function handleIncomingStreamWireMessage(
   db: SQLite.SQLiteDatabase,
   localDeviceId: string,
@@ -114,10 +111,26 @@ export async function handleIncomingStreamWireMessage(
     throw new Error('Stream message peer identity did not match the authenticated AlterSend session.');
   }
   const message = parseWireMessage(event.payload);
+  if (message.kind === 'stream-hello') {
+    if (!message.deviceId.trim() || message.deviceId === localDeviceId) throw new Error('Invalid remote ORYN device identity.');
+    await bindTrustedPeerIdentity(db, message.deviceId, peerKey);
+    const response = JSON.stringify({ kind: 'stream-hello-ack', requestId: message.requestId, deviceId: localDeviceId } satisfies WireHelloAck);
+    if (!(await send(peerKey, Crypto.randomUUID(), response))) throw new Error('Could not reply to trusted device identity handshake.');
+    return true;
+  }
+  if (message.kind === 'stream-hello-ack') {
+    const pending = pendingHellos.get(message.requestId);
+    if (!pending || pending.peerKey !== peerKey.toLowerCase()) return false;
+    if (!message.deviceId.trim() || message.deviceId === localDeviceId) throw new Error('Remote ORYN device identity is invalid.');
+    await bindTrustedPeerIdentity(db, message.deviceId, peerKey);
+    clearTimeout(pending.timer);
+    pendingHellos.delete(message.requestId);
+    pending.resolve(message.deviceId);
+    return true;
+  }
   if (message.kind === 'sync-envelope') {
     const envelope = message.envelope;
-    if (envelope.protocol !== 'oryn-sync' || envelope.protocolVersion !== 1 ||
-        envelope.receiverDeviceId !== localDeviceId || envelope.senderDeviceId === localDeviceId) {
+    if (envelope.protocol !== 'oryn-sync' || envelope.protocolVersion !== 1 || envelope.receiverDeviceId !== localDeviceId || envelope.senderDeviceId === localDeviceId) {
       throw new Error('Sync envelope is not addressed to this device.');
     }
     await bindTrustedPeerIdentity(db, envelope.senderDeviceId, peerKey);
@@ -126,7 +139,6 @@ export async function handleIncomingStreamWireMessage(
     if (!(await send(peerKey, Crypto.randomUUID(), response))) throw new Error('The event was committed, but its ACK could not be sent. It will be acknowledged when the sender retries.');
     return true;
   }
-
   const pending = pendingReceipts.get(message.requestId);
   if (!pending || pending.peerKey !== peerKey.toLowerCase()) return false;
   const receipt = message.receipt;

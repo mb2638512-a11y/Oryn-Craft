@@ -29,9 +29,10 @@ jobs:
           doctor_status=${PIPESTATUS[0]}
           set -e
           if [ "$doctor_status" -ne 0 ]; then
-            failed_checks=$(grep -c '^✖ ' expo-doctor.log || true)
-            if [ "$failed_checks" -eq 1 ] && grep -q 'Check Expo SDK versions affected by Hermes V1 regressions' expo-doctor.log && ! grep -Eq 'react-native-(worklets|reanimated)' package.json; then
-              echo 'Only the documented SDK 56 Hermes V1 advisory remains. This app does not include react-native-worklets or react-native-reanimated; continuing.'
+            clean_log=$(sed -E 's/\x1B\[[0-9;]*[mK]//g' expo-doctor.log)
+            failed_checks=$(printf '%s\n' "$clean_log" | grep -c '^✖ Check ' || true)
+            if [ "$failed_checks" -eq 1 ] && printf '%s\n' "$clean_log" | grep -q 'Check for Expo SDK versions affected by Hermes V1 regressions' && printf '%s\n' "$clean_log" | grep -q '21/22 checks passed' && ! grep -Eq 'react-native-(worklets|reanimated)' package.json; then
+              echo 'Only the documented SDK 56 Hermes V1 advisory remains. This app does not include react-native-worklets or react-native-reanimated; continuing. Reassess this advisory if either package is added.'
             else
               exit "$doctor_status"
             fi

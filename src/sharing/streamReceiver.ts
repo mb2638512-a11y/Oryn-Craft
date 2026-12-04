@@ -74,9 +74,11 @@ export async function ensureStreamReceiverSchema(db: SQLite.SQLiteDatabase): Pro
 export async function applyIncomingStreamBatch(
   db: SQLite.SQLiteDatabase,
   envelope: SyncEnvelope,
+  localDeviceId: string,
 ): Promise<SyncReceipt> {
   if (envelope.protocol !== 'oryn-sync' || envelope.protocolVersion !== 1) throw new Error('Unsupported sync protocol.');
-  if (!envelope.streamId.trim() || !envelope.senderDeviceId.trim() || !envelope.receiverDeviceId.trim()) throw new Error('Sync envelope identity is incomplete.');
+  if (!envelope.streamId.trim() || !envelope.senderDeviceId.trim() || !envelope.receiverDeviceId.trim() || !localDeviceId.trim()) throw new Error('Sync envelope identity is incomplete.');
+  if (envelope.receiverDeviceId !== localDeviceId || envelope.senderDeviceId === localDeviceId) throw new Error('Sync envelope is addressed to a different device.');
   if (envelope.events.length > 500) throw new Error('Incoming sync batch is too large.');
   if (!Number.isSafeInteger(envelope.afterSeq) || envelope.afterSeq < 0) throw new Error('Incoming sync cursor is invalid.');
 
@@ -153,6 +155,7 @@ export async function applyIncomingStreamBatch(
               typeof deletedAtValue !== 'string' || !Number.isFinite(Date.parse(deletedAtValue))) {
             throw new Error('Incoming deletion tombstone is invalid.');
           }
+          if (event.entityId !== originDevice + ':' + originPromptId) throw new Error('Incoming deletion identity does not match its tombstone.');
           const deletedAt = Date.parse(deletedAtValue);
           const existing = await db.getFirstAsync<ExistingPrompt>(
             'SELECT id,sync_updated_at FROM prompts WHERE sync_origin_device=? AND sync_origin_prompt_id=?',

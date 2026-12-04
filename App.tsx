@@ -125,7 +125,7 @@ export default function App(){
       if(!lab||typeof lab.id!=='string'||typeof lab.name!=='string'||typeof lab.description!=='string'||!ownerDeviceId||!requestId)throw new Error('Stream invitation is malformed.');
       Alert.alert('Stream Lab invitation',`Subscribe to “${lab.name}” from a trusted phone?\\n\\n${lab.description}`,[
        {text:'Decline',style:'cancel',onPress:()=>libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:false,deviceId:localDeviceId})).catch(()=>{})},
-       {text:'Accept subscription',onPress:async()=>{try{if(typeof incoming.topic!=='string'||!/^([0-9a-f]{64})$/.test(incoming.topic))throw new Error('Invitation is missing its reconnect topic.');await acceptIncomingStreamInvite(db,lab,ownerDeviceId,localDeviceId,peerKey,incoming.topic);await libraryP2P.connectWithCode(incoming.topic);await libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:true,deviceId:localDeviceId}));setStreamMemberships(await listStreamLabMemberships(db));setP2pStatus('Stream Lab subscription active');}catch(error){setP2pStatus(error instanceof Error?error.message:'Could not accept Stream Lab invitation.');}}}
+       {text:'Accept subscription',onPress:async()=>{try{if(typeof incoming.topic!=='string'||!/^([0-9a-f]{64})$/.test(incoming.topic))throw new Error('Invitation is missing its reconnect topic.');await acceptIncomingStreamInvite(db,lab,ownerDeviceId,localDeviceId,peerKey,incoming.topic);await libraryP2P.connectWithCode(incoming.topic);await libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:true,deviceId:localDeviceId}));setStreamMemberships(await listStreamLabMemberships(db));setStreamLabs(await listStreamLabs(db));setP2pStatus('Stream Lab subscription active');}catch(error){setP2pStatus(error instanceof Error?error.message:'Could not accept Stream Lab invitation.');}}}
       ]);
       return;
      }
@@ -476,6 +476,8 @@ async function applyImport(skipDuplicates:boolean){
    const active=streamMemberships.filter(item=>item.status==='active');
    for(const member of active){
     try{
+     await libraryP2P.connectWithCode(member.topic);
+     await libraryP2P.waitForPeerConnected(member.peerPublicKey,8_000);
      const result=await syncLibraryWithTrustedPeer(db,localDeviceId,member.remoteDeviceId,member.peerPublicKey,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
      if(result.sentEvents)setStreamSyncStatus('Auto-synced '+result.sentEvents+' events with '+member.labName);
     }catch{}

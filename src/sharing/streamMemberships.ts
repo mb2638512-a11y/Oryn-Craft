@@ -46,7 +46,7 @@ export async function saveOutgoingStreamInvite(db: SQLite.SQLiteDatabase, lab: {
   );
 }
 
-export async function acceptIncomingStreamInvite(db: SQLite.SQLiteDatabase, lab: {id:string;name:string;description:string}, ownerDeviceId: string, localDeviceId: string, peerKey: string, topic: string): Promise<void> {
+export async function acceptIncomingStreamInvite(db: SQLite.SQLiteDatabase, lab: {id:string;name:string;description:string;scopeKind?:'all'|'category'|'collection';scopeValue?:string}, ownerDeviceId: string, localDeviceId: string, peerKey: string, topic: string): Promise<void> {
   await ensureStreamMembershipSchema(db);
   await db.runAsync(
     'INSERT INTO stream_lab_memberships(lab_id,lab_name,lab_description,owner_device_id,remote_device_id,peer_public_key,topic,role,status,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(lab_id,remote_device_id,role) DO UPDATE SET lab_name=excluded.lab_name,lab_description=excluded.lab_description,peer_public_key=excluded.peer_public_key,topic=excluded.topic,status=excluded.status,updated_at=excluded.updated_at',

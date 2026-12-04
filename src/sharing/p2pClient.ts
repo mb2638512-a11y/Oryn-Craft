@@ -191,6 +191,15 @@ class LibraryP2PClient {
     await (await this.getClient()).pauseDownload(fileId);
   }
 
+  async getRelayConfig(): Promise<SetRelayConfigInput> {
+    try {
+      const stored = await SecureStore.getItemAsync('adnan.library.relay.config');
+      return stored ? JSON.parse(stored) as SetRelayConfigInput : { enabled: false };
+    } catch {
+      return { enabled: false };
+    }
+  }
+
   async setRelayConfig(config: SetRelayConfigInput): Promise<void> {
     await (await this.getClient()).setRelayConfig(config);
     await SecureStore.setItemAsync('adnan.library.relay.config', JSON.stringify(config));

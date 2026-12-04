@@ -16,39 +16,30 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Image previews, fullscreen image viewing and local video playback with native fullscreen controls
 - One-tap copy, copy with title, copy as Markdown, native share sheet, and interactive "Use prompt" workflow
 - Fill `{{variables}}` with values, preview the completed prompt, copy it or save it as a customized prompt
-- Local usage tracking so frequently used prompts can be sorted to the top
-- Prompt version history: every edit saves a previous snapshot, with one-tap restore
-- Starter templates and JSON backup export/import
-- Custom categories, collections, prompt usage metadata and previous prompt versions are included in JSON backups
-- Prompt version history remains stored locally in SQLite
+- Local usage tracking, prompt version history, starter templates and JSON backup export/import
 
 ## Backup limitation
 The JSON backup contains prompt text, categories, collections, tags, favourites, usage metadata and prompt version history. It does **not** embed actual image/video file bytes or restore local attachment paths. Imported prompts start without media attachments; transfer media files separately if you need them on another phone.
 
-## Stack
-- Expo SDK 54, React Native 0.81, React 19 and TypeScript
-- expo-sqlite for local database
-- expo-image-picker for selecting images/videos
-- expo-file-system for copying selected media into app-private storage
-- expo-video for local video playback
-- expo-clipboard for copy/import actions
+## Android install and updates
+Install the APK attached to the latest GitHub Release. Android replaces the installed app in place when the package ID and signing certificate match and the new `versionCode` is higher. This preserves app-private data; it does not require manual uninstall/reinstall.
 
-## Run
+For reliable in-place updates, the release workflow requires a persistent signing keystore:
+1. Generate a dedicated **debug/testing-only** keystore and base64-encode the file.
+2. In GitHub, open **Settings → Secrets and variables → Actions → New repository secret**.
+3. Name it `DEBUG_KEYSTORE_BASE64` and set its value to the keystore's base64 text. Keep this same key for every future release. Never publish a production signing key or reuse this testing key for Play Store production.
+4. Create and push a version tag, for example `v1.0.1`. The workflow builds a signed APK and attaches it to a prerelease on GitHub Releases.
+
+The release workflow is intentionally blocked until the persistent signing secret is configured. This prevents publishing APKs with changing signatures that cannot update an existing installation. For each future update, increase both `expo.version` and `expo.android.versionCode` in `app.json`, then push the matching `vX.Y.Z` tag.
+
+## Development
 ```bash
 npm install
-npx expo install --fix
 npx expo start
+npm run typecheck
 ```
 
-## Android build
-Install and configure EAS CLI, then:
-```bash
-npm install -g eas-cli
-eas build:configure
-eas build --platform android --profile preview
-```
+## CI and builds
+GitHub Actions runs Expo Doctor, TypeScript checks and Android JavaScript bundling. The **Android APK** workflow creates a short-term debug APK artifact. The **Android Release** workflow creates a signed APK attached to a GitHub prerelease after the persistent signing secret is configured.
 
-An EAS account is needed for cloud EAS builds. The repository also has a GitHub Actions Android build workflow that creates an installable **debug APK** without an EAS token. Push to `main` or manually run **Android APK** from the Actions tab, then download the `adnan-prompt-library-debug-apk` artifact. This debug build is for device testing and is not a Play Store release-signed build.
-
-## Verification status
-The source updates are committed to GitHub. GitHub Actions validates Expo configuration, TypeScript and the Android JavaScript bundle. A separate Android APK workflow builds an installable debug APK artifact on pushes to `main`. No physical-device or runtime test has yet been completed. On-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions, fullscreen image viewing, local video playback and file cleanup. Video playback uses `expo-video`; the JSON backup does not include the actual media file bytes.
+No physical-device test has been completed yet. On-device checks are still required for SQLite migrations, collection filtering, bulk actions, version restore, media permissions, fullscreen image viewing, local video playback and file cleanup.

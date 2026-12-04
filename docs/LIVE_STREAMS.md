@@ -19,7 +19,7 @@ Library Live Streams are a separate product surface from AlterSend File Transfer
 - A revoked/expired stream must stop new data delivery; already imported copies remain receiver-owned.
 
 ## Live protocol required (not supplied by the current AlterSend file API)
-The current pinned AlterSend integration exposes file offers/downloads and peer lifecycle events. It does not expose an application-level arbitrary message channel or persistent library event subscription. Do not fake a stream by repeatedly sending snapshots.
+The pinned AlterSend source has been extended with an ORYN-only message type on its authenticated Protomux control channel. The app now exchanges bounded sync envelopes and durable ACK receipts over the active encrypted peer session. This is distinct from file offers/downloads.
 
 Implement a dedicated, authenticated control/data protocol before enabling the UI's Live status:
 1. STREAM_HELLO / STREAM_AUTH bind the stream ID, owner device key, recipient key, nonce, and policy revision to the encrypted peer session.
@@ -49,14 +49,14 @@ Until that protocol is implemented and tested, the app should label library exch
 
 The app now initializes a durable SQLite change journal and per-stream/per-recipient acknowledgement cursor table. The journal assigns monotonically increasing local sequence numbers, stable event IDs, schema version 1, bounded payloads, and supports ordered cursor-based replay in batches of up to 500 events. Acknowledgements are monotonic and cannot advance beyond the highest event recorded locally. Prompt create/update, favorite changes, and prompt deletions are recorded by the current UI paths. Imported remote snapshots are not automatically re-journaled, avoiding a basic echo loop.
 
-This is a local persistence foundation only. No transport currently reads the journal and sends events to another device; no receiver inbox, authenticated subscription handshake, owner policy enforcement over a live message channel, or end-to-end two-device convergence test exists yet. The UI must continue to describe sharing as snapshot transfer until those pieces are complete.
+The journal is now read by `OrynSyncEngine` through `src/sharing/streamSyncService.ts`. `src/sharing/streamWire.ts` exchanges envelopes and receipts; the receiver applies events transactionally and only then returns its contiguous ACK. Stable ORYN app device IDs are exchanged over the authenticated AlterSend session. Stream Lab invitations require a trusted paired device, explicit receiver approval, and a persistent per-lab AlterSend rendezvous topic. The sender stores a per-peer cursor and the receiver stores per-sender cursors. This is an initial live prompt-metadata sync path, not yet a complete production stream: attachments/media bytes, policy revision enforcement over every event, pause/revoke delivery messages, real-time multi-peer concurrency, and two-device convergence testing remain.
 
 ## Stream Lab profiles
 
-The app includes a local Stream Lab profile manager. A user can create multiple labs, give each a name (1–80 characters) and description (up to 500 characters), edit either field, and delete a profile. These profiles are stored in the app's SQLite database on that phone. They are organizational metadata only: creating a Stream Lab does not create a network stream, invitation, subscriber, or live delivery session.
+The app includes a local Stream Lab profile manager. A user can create multiple labs, give each a name (1–80 characters) and description (up to 500 characters), edit either field, and delete a profile. These profiles are stored in SQLite. A lab can now create an invitation for an already trusted AlterSend peer, share a persistent topic, accept/decline on the recipient phone, and persist owner/subscriber membership. Active subscriptions expose a manual sync action and participate in automatic reconnect attempts.
 
 ## Current delivery status
-src/sharing/streamPolicy.ts provides validated expiry, pause/resume lifetime handling, revocation and state evaluation as transport-neutral domain logic. src/sharing/streamJournal.ts now provides durable local event journaling and recipient cursors. Neither module is yet a network stream, persistent stream manager, authenticated QR-link UI, or background sync implementation. Those require the protocol above and tests against two physical Android devices.
+`src/sharing/streamPolicy.ts` remains transport-neutral policy logic; its expiry/pause/revoke rules are not yet enforced by the live event path. The current background retry uses Expo BackgroundTask/Android WorkManager at a 15-minute minimum interval and can be deferred or skipped by the OS; it requires network availability and an active app process/task execution window. Foreground retry also runs on app resume, network recovery, peer connection, and a 60-second foreground interval. It is not an always-on service.
 
 ## Offline mode (no internet)
 

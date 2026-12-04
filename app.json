@@ -7,7 +7,6 @@
     "userInterfaceStyle": "dark",
     "scheme": "adnanprompts",
     "android": {
-      "minSdkVersion": 28,
       "package": "com.adnan.promptlibrary",
       "versionCode": 5,
       "adaptiveIcon": {
@@ -43,7 +42,15 @@
           "barcodeScannerEnabled": true
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 28
+          }
+        }
+      ]
     ],
     "icon": "./assets/icon.png"
   }

@@ -242,7 +242,7 @@ export default function App(){
      const identity=(prompt.title+'|'+(prompt.body||'')+'|'+prompt.category).toLowerCase();
      const originDevice=prompt.originDeviceId||sharedImport.manifest.ownerDeviceId;
      const originPrompt=prompt.originPromptId??prompt.id;
-     const matched=await db.getFirstAsync<{id:number;sync_updated_at:string|null;attachments:string;favorite:number;used_count:number;last_used:string|null}>('SELECT id,sync_updated_at,attachments,favorite,used_count,last_used FROM prompts WHERE sync_origin_device=? AND sync_origin_prompt_id=?',originDevice,originPrompt);
+     const matched=await db.getFirstAsync<{id:number;sync_updated_at:string|null;attachments:string;favorite:number;used_count:number;last_used:string|null;collection:string}>('SELECT id,sync_updated_at,attachments,favorite,used_count,last_used,collection FROM prompts WHERE sync_origin_device=? AND sync_origin_prompt_id=?',originDevice,originPrompt);
      let targetId:number|null=matched?.id??null;
      if(matched){
       const remoteTime=Date.parse(prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt)||0;
@@ -265,11 +265,11 @@ export default function App(){
      }
      if(targetId!==null){
       const finalAttachments=sharedIncludeMedia&&sharedImport.manifest.permissions.includes('import_media')?localAttachments:JSON.parse(matched?.attachments||'[]') as Attachment[];
-      await db.runAsync('UPDATE prompts SET title=?,body=?,category=?,tags=?,attachments=?,collection=?,favorite=?,used_count=?,last_used=?,sync_updated_at=? WHERE id=?',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(finalAttachments),prompt.collection||'',syncIncludeFavorites?(prompt.favorite===undefined?(matched?.favorite||0):(prompt.favorite?1:0)):(matched?.favorite||0),syncIncludeUsage?(prompt.usedCount===undefined?(matched?.used_count||0):prompt.usedCount):(matched?.used_count||0),syncIncludeUsage?(prompt.lastUsed===undefined?(matched?.last_used||null):prompt.lastUsed):(matched?.last_used||null),prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt,targetId);
+      await db.runAsync('UPDATE prompts SET title=?,body=?,category=?,tags=?,attachments=?,collection=?,favorite=?,used_count=?,last_used=?,sync_updated_at=? WHERE id=?',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(finalAttachments),syncIncludeCollections?(prompt.collection||''):(matched?.collection||''),syncIncludeFavorites?(prompt.favorite===undefined?(matched?.favorite||0):(prompt.favorite?1:0)):(matched?.favorite||0),syncIncludeUsage?(prompt.usedCount===undefined?(matched?.used_count||0):prompt.usedCount):(matched?.used_count||0),syncIncludeUsage?(prompt.lastUsed===undefined?(matched?.last_used||null):prompt.lastUsed):(matched?.last_used||null),prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt,targetId);
       updated++;
       if(sharedIncludeHistory&&prompt.versions){await db.runAsync('DELETE FROM prompt_versions WHERE prompt_id=?',targetId);for(const version of prompt.versions)await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',targetId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt)}
      }else{
-      const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection,favorite,used_count,last_used,sync_origin_device,sync_origin_prompt_id,sync_updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),prompt.collection||'',prompt.favorite?1:0,prompt.usedCount||0,prompt.lastUsed||null,originDevice,originPrompt,prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt);
+      const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection,favorite,used_count,last_used,sync_origin_device,sync_origin_prompt_id,sync_updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),syncIncludeCollections?(prompt.collection||''):'',syncIncludeFavorites&&prompt.favorite?1:0,syncIncludeUsage?(prompt.usedCount||0):0,syncIncludeUsage?(prompt.lastUsed||null):null,originDevice,originPrompt,prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt);
       targetId=inserted.lastInsertRowId;
       added++;
       if(sharedIncludeHistory)for(const version of prompt.versions||[])await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',targetId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt);
@@ -278,7 +278,7 @@ export default function App(){
      existing.add(identity);
     }
    });
-   if(syncIncludeCategories)for(const name of sharedImport.manifest.categories||[])await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',name);
+   if(syncIncludeCategories)for(const name of sharedImport.manifest.categories||[])if(!defaultCategories.includes(name))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',name);
    if(syncIncludeCollections)for(const name of sharedImport.manifest.collections||[])await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',name);
    const savedCats=await db.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');setCustomCategories(savedCats.map(item=>item.name));
    const savedCollections=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');setCollections(savedCollections.map(item=>item.name));

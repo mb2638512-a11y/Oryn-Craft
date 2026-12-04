@@ -22,16 +22,7 @@ if (!TaskManager.isTaskDefined(ORYN_STREAM_BACKGROUND_TASK)) {
       for (const member of memberships) {
         try {
           await libraryP2P.connectWithCode(member.topic);
-          await new Promise<void>(resolve => {
-            let done = false;
-            let unsubscribe = () => {};
-            let timer: ReturnType<typeof setTimeout>;
-            const finish = () => { if (done) return; done = true; unsubscribe(); clearTimeout(timer); resolve(); };
-            unsubscribe = libraryP2P.onEvent(event => {
-              if (event.type === 'status' && event.state === 'peer-connected' && event.peer?.toLowerCase() === member.peerPublicKey.toLowerCase()) finish();
-            });
-            timer = setTimeout(finish, 12_000);
-          });
+          await libraryP2P.waitForPeerConnected(member.peerPublicKey, 12_000);
           await syncLibraryWithTrustedPeer(db, localDeviceId, member.remoteDeviceId, member.peerPublicKey, member.labId, member.labId,
             (target,id,payload) => libraryP2P.sendStreamMessage(target,id,payload));
         } catch {

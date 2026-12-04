@@ -176,7 +176,7 @@ export default function App(){
      const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection) VALUES(?,?,?,?,?,?)',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),prompt.collection||'');
      const newId=inserted.lastInsertRowId;
      for(const version of prompt.versions||[])await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',newId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt);
-     if(prompt.collection)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',prompt.collection);
+     if(prompt.category&&!defaultCategories.includes(prompt.category))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',prompt.category);if(prompt.collection)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',prompt.collection);
      existing.add(identity);added++;
     }
    });

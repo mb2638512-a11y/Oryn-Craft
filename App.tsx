@@ -36,7 +36,7 @@ export default function App(){
  const [connectOpen,setConnectOpen]=useState(false),[connectMode,setConnectMode]=useState<'share'|'join'|'devices'>('share'),[joinCode,setJoinCode]=useState(''),[shareCode,setShareCode]=useState(''),[p2pBusy,setP2pBusy]=useState(false),[p2pStatus,setP2pStatus]=useState('Not connected'),[peerConnected,setPeerConnected]=useState(false),[scanOpen,setScanOpen]=useState(false),[scanTarget,setScanTarget]=useState<'share'|'pair'>('share');
  const [pairCode,setPairCode]=useState(''),[pairJoinCode,setPairJoinCode]=useState(''),[pairedDevices,setPairedDevices]=useState<any[]>([]);
  const [shareAllowMedia,setShareAllowMedia]=useState(true),[shareAllowImport,setShareAllowImport]=useState(false),[shareAllowHistory,setShareAllowHistory]=useState(true);
- const [incomingTransfer,setIncomingTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null);
+ const [incomingTransfer,setIncomingTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null),[transferProgress,setTransferProgress]=useState<{fileId:string;file:string;bytes:number;total:number;paused:boolean;pausable:boolean}|null>(null);
  const [sharedImport,setSharedImport]=useState<{manifest:SharedLibraryManifest;mediaByName:Record<string,string>}|null>(null),[sharedImportIds,setSharedImportIds]=useState<number[]>([]);
  const categories=useMemo(()=>[...defaultCategories,...customCategories.filter(x=>!defaultCategories.includes(x))],[customCategories]);
  const getAttachments=(p?:Prompt|null):Attachment[]=>{try{return p?.attachments?JSON.parse(p.attachments):[]}catch{return[]}};
@@ -63,6 +63,11 @@ export default function App(){
  useEffect(()=>{
   const unsubscribe=libraryP2P.onEvent((event:RendererTransferEvent)=>{
    if(event.type==='status'){
+    if(event.state==='download-progress'||event.state==='peer-download-progress'){
+     setTransferProgress({fileId:event.fileId||'',file:event.file||'File transfer',bytes:event.bytesTransferred||0,total:event.totalBytes||0,paused:!!event.paused,pausable:!!event.pausable});
+    }else if(event.state==='downloaded'||event.state==='peer-downloaded'||event.state==='download-failed'||event.state==='peer-download-failed'){
+     setTransferProgress(null);
+    }
     if(event.state==='peer-connected'){setPeerConnected(true);setP2pStatus('Peer connected · ready to share');}
     else if(event.state==='peer-disconnected'||event.state==='peer-session-ended'){setPeerConnected(false);setP2pStatus('Peer disconnected');}
     else if(event.state==='joined'){setP2pStatus('Joining peer network…');}
@@ -361,6 +366,7 @@ export default function App(){
     {pairedDevices.length===0?<Text style={s.actionDesc}>No trusted devices yet. Pair another phone to see it here.</Text>:pairedDevices.map(device=><View key={device.remoteDevicePubkey} style={{padding:12,marginBottom:8,borderRadius:12,backgroundColor:C.panel,borderWidth:1,borderColor:C.line}}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><View style={{flex:1}}><Text style={s.actionTitle}>{device.displayName||'Trusted phone'}</Text><Text style={s.actionDesc}>{device.deviceType||'phone'} · {device.blocked?'Blocked':'Trusted'}</Text><Text style={s.actionDesc}>Last seen: {device.lastSeenAt?new Date(device.lastSeenAt*1000).toLocaleString():'Unknown'}</Text></View><Pressable onPress={()=>forgetPairedDevice(device.remoteDevicePubkey)}><Text style={{color:C.red,fontSize:10,fontWeight:'900'}}>Forget</Text></Pressable></View></View>)}
    </>}
    {incomingTransfer?<View style={{marginTop:16,padding:13,borderRadius:13,backgroundColor:'#14251F',borderWidth:1,borderColor:'#285247'}}><Text style={{fontSize:11,color:C.green,fontWeight:'900'}}>INCOMING LIBRARY SNAPSHOT</Text><Text style={s.actionDesc}>{incomingTransfer.files.length} files are ready to receive. Nothing is imported until you review it.</Text><Pressable disabled={p2pBusy} onPress={receiveLibrarySnapshot} style={[s.saveBtn,{marginTop:10}]}><Text style={s.saveText}>{p2pBusy?'Receiving…':'Receive & preview library'}</Text></Pressable></View>:null}
+   {transferProgress?<View style={{marginTop:12,padding:12,borderRadius:12,backgroundColor:C.panel2}}><Text style={s.actionTitle} numberOfLines={1}>{transferProgress.file}</Text><View style={{height:7,borderRadius:5,backgroundColor:C.line,overflow:'hidden',marginTop:9}}><View style={{height:7,width:`${transferProgress.total?Math.min(100,transferProgress.bytes/transferProgress.total*100):0}%`,backgroundColor:C.green}}/></View><Text style={s.actionDesc}>{transferProgress.total?Math.round(transferProgress.bytes/transferProgress.total*100)+'% · ':''}{(transferProgress.bytes/1024/1024).toFixed(1)} / {(transferProgress.total/1024/1024).toFixed(1)} MB{transferProgress.paused?' · Paused':''}</Text></View>:null}
    <View style={{marginTop:14,padding:11,borderRadius:12,backgroundColor:C.panel2}}><Text style={s.actionTitle}>Privacy & connection notes</Text><Text style={s.actionDesc}>AlterSend uses DHT discovery and Noise-encrypted peer connections. Direct connections may fail on some networks; this build does not enable a relay by default. Sharing sends a snapshot, not continuous live sync. View-only controls the in-app import action; it cannot prevent screenshots or copying data already received.</Text></View>
    </ScrollView>
    <Pressable disabled={p2pBusy||(!shareCode&&!joinCode&&!pairCode&&!pairJoinCode)} onPress={endLibraryConnection} style={{padding:10,alignItems:'center',marginTop:3}}><Text style={{fontSize:10,color:C.red,fontWeight:'900'}}>End P2P session</Text></Pressable>

@@ -61,7 +61,7 @@ jobs:
       - name: Create GitHub Release and attach APK
         uses: softprops/action-gh-release@v2
         with:
-          name: Elaris ${{ inputs.release_tag || github.ref_name }}
+          name: ORYN ${{ inputs.release_tag || github.ref_name }}
           tag_name: ${{ inputs.release_tag || github.ref_name }}
           target_commitish: main
           generate_release_notes: true

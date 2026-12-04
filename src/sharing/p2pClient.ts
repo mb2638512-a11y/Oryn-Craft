@@ -5,6 +5,8 @@ import { Platform } from 'react-native';
 import {
   createTransferWorkerClient,
   type RendererTransferEvent,
+  type RememberVoteInput,
+  type RememberedPeer,
   type TransferRPC,
   type TransferWorkerProcess,
   type WorkerClient,
@@ -172,8 +174,20 @@ class LibraryP2PClient {
     await client.joinPairing(topic);
   }
 
-  async rememberedDevices() {
+  async rememberedDevices(): Promise<RememberedPeer[]> {
     return (await this.getClient()).peersList();
+  }
+
+  async rememberVote(input: RememberVoteInput): Promise<void> {
+    await (await this.getClient()).rememberVote(input);
+  }
+
+  async renameDevice(remoteDevicePubkey: string, displayName: string): Promise<RememberedPeer | null> {
+    return (await this.getClient()).renamePeer({ remoteDevicePubkey, displayName });
+  }
+
+  async pauseDownload(fileId: string): Promise<void> {
+    await (await this.getClient()).pauseDownload(fileId);
   }
 
   async forgetDevice(publicKey: string): Promise<void> {

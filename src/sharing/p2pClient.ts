@@ -67,7 +67,7 @@ class LibraryP2PClient {
       const args = [
         `--storage=${nativePath(storageUri)}`,
         `--identity=${nativePath(identityUri)}`,
-        '--device-name=ORYN',
+        '--device-name=ORYN Craft',
         '--device-type=phone',
       ];
 
@@ -144,16 +144,24 @@ class LibraryP2PClient {
   private workspaceRoot(): string {
     const root = FileSystem.documentDirectory;
     if (!root) throw new Error('App document storage is unavailable.');
-    return root + 'ORYN Workspace/';
+    return root + 'ORYN Craft Workspace/';
   }
 
   async ensureWorkspace(): Promise<void> {
     const root = this.workspaceRoot();
     const documentRoot = FileSystem.documentDirectory;
     if (documentRoot) {
-      const legacyRoot = documentRoot + 'Adnan Workspace/';
-      const [legacyInfo, currentInfo] = await Promise.all([FileSystem.getInfoAsync(legacyRoot), FileSystem.getInfoAsync(root)]);
-      if (legacyInfo.exists && !currentInfo.exists) await FileSystem.moveAsync({ from: legacyRoot, to: root });
+      const legacyRoots = [documentRoot + 'ORYN Workspace/', documentRoot + 'Adnan Workspace/'];
+      const currentInfo = await FileSystem.getInfoAsync(root);
+      if (!currentInfo.exists) {
+        for (const legacyRoot of legacyRoots) {
+          const legacyInfo = await FileSystem.getInfoAsync(legacyRoot);
+          if (legacyInfo.exists) {
+            await FileSystem.moveAsync({ from: legacyRoot, to: root });
+            break;
+          }
+        }
+      }
     }
     const folders = ['Inbox', 'Documents', 'Images', 'Videos', 'Audio', 'Archives', 'Code', 'Projects', 'Backups', 'Exports', 'Other', 'Library Transfers'];
     await ensureDirectory(root);

@@ -219,41 +219,6 @@ class LibraryP2PClient {
 
   async hostPairing(): Promise<string> {
     const client = await this.getClient();
-    const documentRoot = FileSystem.documentDirectory;
-    if (!documentRoot) throw new Error('App document storage is unavailable.');
-    const root = documentRoot + 'connected-library-inbox/';
-    await ensureDirectory(root);
-    // Treat every filename received from a peer as untrusted input. The transfer
-    // engine writes to these paths, so reject separators, traversal and odd names.
-    const offeredNames = new Set<string>();
-    let offeredBytes = 0;
-    for (const file of files) {
-      if (!file.fileId || !file.name || file.name.length > 180 || file.name === '.' || file.name === '..' ||
-          !/^[a-z0-9][a-z0-9._-]*$/i.test(file.name) || file.name.includes('..') ||
-          offeredNames.has(file.name) || !Number.isSafeInteger(file.size) || file.size < 0 ||
-          file.size > 512 * 1024 * 1024) {
-        throw new Error('The peer offered an unsafe filename, duplicate file or unsupported file size.');
-      }
-      offeredNames.add(file.name);
-      offeredBytes += file.size;
-      if (offeredBytes > 1024 * 1024 * 1024) {
-        throw new Error('This transfer exceeds the 1 GB safety limit. Share fewer or smaller media files.');
-      }
-    }
-    const result = await client.downloadFiles(files.map(file => ({
-      transferId,
-      fileId: file.fileId,
-      name: file.name,
-      size: file.size,
-      path: nativePath(root + file.name),
-      targetDir: nativePath(root),
-      overwrite: false,
-    })));
-    return result.files;
-  }
-
-  async hostPairing(): Promise<string> {
-    const client = await this.getClient();
     const result = await client.hostPairing();
     return result.topic;
   }

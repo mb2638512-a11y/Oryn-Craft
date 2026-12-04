@@ -142,7 +142,7 @@ export default function App(){
    <View style={s.modalHead}><View><Text style={s.modalEyebrow}>BACKUP FOUND</Text><Text style={s.modalTitle}>Review import</Text></View><Pressable onPress={()=>setImportCandidate(null)} style={s.closeBtn}><Text style={s.closeTxt}>×</Text></Pressable></View>
    <Text style={s.actionTitle} numberOfLines={2}>{importFileName}</Text><Text style={s.actionDesc}>Check the contents before adding anything to your library.</Text>
    <View style={{flexDirection:'row',gap:8,marginTop:16,marginBottom:14}}>
-    <View style={{flex:1,backgroundColor:C.panel2,borderRadius:12,padding:12}}><Text style={{fontSize:22,color:C.text,fontWeight:'900'}}>{Array.isArray(importCandidate?.prompts)?importCandidate.prompts.length:0}</Text><Text style={s.actionDesc}>PROMPTS IN FILE</Text></View>
+    <View style={{flex:1,backgroundColor:C.panel2,borderRadius:12,padding:12}}><Text style={{fontSize:22,color:C.text,fontWeight:'900'}}>{Array.isArray(importCandidate?.prompts)?importCandidate.prompts.length:Array.isArray(importCandidate)?importCandidate.length:0}</Text><Text style={s.actionDesc}>PROMPTS IN FILE</Text></View>
     <View style={{flex:1,backgroundColor:C.panel2,borderRadius:12,padding:12}}><Text style={{fontSize:22,color:importDuplicateCount?C.gold:C.green,fontWeight:'900'}}>{importDuplicateCount}</Text><Text style={s.actionDesc}>POSSIBLE DUPLICATES</Text></View>
    </View>
    <Text style={s.settingDesc}>The import will add prompts and restore available images, videos, categories, collections and versions. Existing library content will not be deleted.</Text>

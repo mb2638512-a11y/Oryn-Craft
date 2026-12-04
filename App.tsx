@@ -123,7 +123,7 @@ export default function App(){
       if(!lab||typeof lab.id!=='string'||typeof lab.name!=='string'||typeof lab.description!=='string'||!ownerDeviceId||!requestId)throw new Error('Stream invitation is malformed.');
       Alert.alert('Stream Lab invitation',`Subscribe to “${lab.name}” from a trusted phone?\\n\\n${lab.description}`,[
        {text:'Decline',style:'cancel',onPress:()=>libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:false,deviceId:localDeviceId})).catch(()=>{})},
-       {text:'Accept subscription',onPress:async()=>{try{await acceptIncomingStreamInvite(db,lab,ownerDeviceId,localDeviceId,peerKey);await libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:true,deviceId:localDeviceId}));setStreamMemberships(await listStreamLabMemberships(db));setP2pStatus('Stream Lab subscription active');}catch(error){setP2pStatus(error instanceof Error?error.message:'Could not accept Stream Lab invitation.');}}}
+       {text:'Accept subscription',onPress:async()=>{try{if(typeof incoming.topic!=='string'||!/^([0-9a-f]{64})$/.test(incoming.topic))throw new Error('Invitation is missing its reconnect topic.');await acceptIncomingStreamInvite(db,lab,ownerDeviceId,localDeviceId,peerKey,incoming.topic);await libraryP2P.connectWithCode(incoming.topic);await libraryP2P.sendStreamMessage(peerKey,Crypto.randomUUID(),JSON.stringify({kind:'stream-invite-response',requestId,labId:lab.id,accepted:true,deviceId:localDeviceId}));setStreamMemberships(await listStreamLabMemberships(db));setP2pStatus('Stream Lab subscription active');}catch(error){setP2pStatus(error instanceof Error?error.message:'Could not accept Stream Lab invitation.');}}}
       ]);
       return;
      }
@@ -513,9 +513,10 @@ async function applyImport(skipDuplicates:boolean){
    if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
    const peerKey=String(device.remoteDevicePubkey||'').toLowerCase();
    const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
+   const existingMemberships=await listStreamLabMemberships(db);let topic=existingMemberships.find(item=>item.labId===lab.id&&item.topic)?.topic||'';if(!topic)topic=await libraryP2P.createShareCode();else await libraryP2P.connectWithCode(topic);
    const requestId=Crypto.randomUUID();
-   await saveOutgoingStreamInvite(db,lab,localDeviceId,remoteDeviceId,peerKey);
-   const sent=await libraryP2P.sendStreamMessage(peerKey,requestId,JSON.stringify({kind:'stream-invite',requestId,lab:{id:lab.id,name:lab.name,description:lab.description},ownerDeviceId:localDeviceId}));
+   await saveOutgoingStreamInvite(db,lab,localDeviceId,remoteDeviceId,peerKey,topic);
+   const sent=await libraryP2P.sendStreamMessage(peerKey,requestId,JSON.stringify({kind:'stream-invite',requestId,lab:{id:lab.id,name:lab.name,description:lab.description},ownerDeviceId:localDeviceId,topic}));
    if(!sent)throw new Error('Phone is not connected. Invitation remains pending; reconnect and send again.');
    setStreamMemberships(await listStreamLabMemberships(db));
    setStreamSyncStatus('Invitation sent to '+(device.displayName||'trusted phone'));

@@ -1,6 +1,6 @@
 import { EventEmitter, requireNativeModule } from 'expo-modules-core';
 import { PermissionsAndroid, Platform } from 'react-native';
-import { Buffer } from 'bare-buffer';
+import b4a from 'b4a';
 
 type NativeNearby = {
  startAdvertising(name:string):Promise<boolean>;
@@ -51,10 +51,10 @@ export async function sendNearbyMessage(peerKey:string,messageId:string,payload:
  const endpointId=endpointByPeer.get(peerKey.toLowerCase());
  if(!endpointId||!native.connectedEndpointIds().includes(endpointId))return false;
  const wire=JSON.stringify({messageId,payload});
- return native.sendBytes(endpointId,Buffer.from(wire,'utf8').toString('base64'));
+ return native.sendBytes(endpointId,b4a.from(wire,'utf8').toString('base64'));
 }
 export function decodeNearbyMessage(payloadBase64:string):{messageId:string;payload:string}{
- const value=JSON.parse(Buffer.from(payloadBase64,'base64').toString('utf8'));
+ const value=JSON.parse(b4a.from(payloadBase64,'base64').toString('utf8'));
  if(!value||typeof value.messageId!=='string'||typeof value.payload!=='string')throw new Error('Malformed Nearby message.');
  return value;
 }

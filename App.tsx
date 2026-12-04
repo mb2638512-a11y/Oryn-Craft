@@ -129,6 +129,7 @@ export default function App(){
   }catch(error){Alert.alert('Share failed',error instanceof Error?error.message:'The library snapshot could not be sent.');}
   finally{setP2pBusy(false)}
  }
+ async function endLibraryConnection(){setP2pBusy(true);try{await libraryP2P.disconnect();setShareCode('');setJoinCode('');setPeerConnected(false);setIncomingTransfer(null);setP2pStatus('Disconnected');}catch(error){Alert.alert('Disconnect failed',error instanceof Error?error.message:'Please try again.');}finally{setP2pBusy(false)}}
  async function receiveLibrarySnapshot(){
   if(!incomingTransfer)return;
   setP2pBusy(true);
@@ -179,6 +180,8 @@ export default function App(){
      existing.add(identity);added++;
     }
    });
+   const savedCats=await db.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');setCustomCategories(savedCats.map(item=>item.name));
+   const savedCollections=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');setCollections(savedCollections.map(item=>item.name));
    setSharedImport(null);setSharedImportIds([]);setConnectOpen(false);await refresh();
    Alert.alert('Import complete',`${added} prompts imported · ${mediaAdded} media files restored · ${skipped} duplicates skipped.`);
   }catch(error){Alert.alert('Import failed',error instanceof Error?error.message:'Could not import the selected prompts.');}
@@ -315,7 +318,8 @@ export default function App(){
    {incomingTransfer?<View style={{marginTop:16,padding:13,borderRadius:13,backgroundColor:'#14251F',borderWidth:1,borderColor:'#285247'}}><Text style={{fontSize:11,color:C.green,fontWeight:'900'}}>INCOMING LIBRARY SNAPSHOT</Text><Text style={s.actionDesc}>{incomingTransfer.files.length} files are ready to receive. Nothing is imported until you review it.</Text><Pressable disabled={p2pBusy} onPress={receiveLibrarySnapshot} style={[s.saveBtn,{marginTop:10}]}><Text style={s.saveText}>{p2pBusy?'Receiving…':'Receive & preview library'}</Text></Pressable></View>:null}
    <View style={{marginTop:14,padding:11,borderRadius:12,backgroundColor:C.panel2}}><Text style={s.actionTitle}>Privacy & connection notes</Text><Text style={s.actionDesc}>AlterSend uses DHT discovery and Noise-encrypted peer connections. Direct connections may fail on some networks; this build does not enable a relay by default. Sharing sends a snapshot, not continuous live sync. View-only controls the in-app import action; it cannot prevent screenshots or copying data already received.</Text></View>
    </ScrollView>
-   <Pressable onPress={()=>setConnectOpen(false)} style={{padding:12,alignItems:'center'}}><Text style={s.actionDesc}>Close</Text></Pressable>
+   <Pressable disabled={p2pBusy||(!shareCode&&!joinCode)} onPress={endLibraryConnection} style={{padding:10,alignItems:'center',marginTop:3}}><Text style={{fontSize:10,color:C.red,fontWeight:'900'}}>End P2P session</Text></Pressable>
+   <Pressable onPress={()=>setConnectOpen(false)} style={{padding:10,alignItems:'center'}}><Text style={s.actionDesc}>Close</Text></Pressable>
   </View></View></Modal>
   <Modal visible={scanOpen} animationType="slide" onRequestClose={()=>setScanOpen(false)}><View style={{flex:1,backgroundColor:'#05070D'}}><View style={{padding:18,flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={{fontSize:17,color:'#FFF',fontWeight:'900'}}>Scan connection QR</Text><Pressable onPress={()=>setScanOpen(false)}><Text style={{fontSize:25,color:'#FFF'}}>×</Text></Pressable></View><CameraView style={{flex:1}} barcodeScannerSettings={{barcodeTypes:['qr']}} onBarcodeScanned={({data})=>{setScanOpen(false);const match=data.match(/[0-9a-f]{64}/i);if(match)setJoinCode(match[0].toLowerCase());else Alert.alert('Invalid QR','This QR does not contain a supported Adnan Prompt Library join code.')}}/><Text style={{color:'#AEB5C7',textAlign:'center',padding:20}}>Place the QR code inside the camera frame.</Text></View></Modal>
   <Modal visible={!!sharedImport} animationType="slide" transparent onRequestClose={()=>setSharedImport(null)}><View style={s.detailShade}><View style={[s.composerCard,{maxHeight:'92%'}]}>

@@ -13,7 +13,15 @@
       "edgeToEdgeEnabled": true
     },
     "plugins": [
-      "expo-sqlite"
+      "expo-sqlite",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Adnan Prompt Library to attach images to your prompts.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

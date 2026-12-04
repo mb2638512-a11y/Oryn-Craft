@@ -1,11 +1,12 @@
 {
   "expo": {
-    "name": "ORYN",
-    "slug": "oryn",
+    "name": "ORYN Craft",
+    "slug": "oryn-craft",
     "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": [
+      "oryn-craft",
       "oryn",
       "elaris",
       "adnanprompts"

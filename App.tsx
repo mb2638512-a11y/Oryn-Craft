@@ -34,7 +34,7 @@ export default function App(){
  const [transferOpen,setTransferOpen]=useState(false),[transferScope,setTransferScope]=useState<'selected'|'category'|'all'>('all'),[transferCategory,setTransferCategory]=useState('AI'),[includeMedia,setIncludeMedia]=useState(true),[includeHistory,setIncludeHistory]=useState(true),[transferBusy,setTransferBusy]=useState(false);
  const [importCandidate,setImportCandidate]=useState<any>(null),[importFileName,setImportFileName]=useState(''),[importDuplicateCount,setImportDuplicateCount]=useState(0);
  const [connectOpen,setConnectOpen]=useState(false),[connectMode,setConnectMode]=useState<'share'|'join'|'devices'>('share'),[joinCode,setJoinCode]=useState(''),[shareCode,setShareCode]=useState(''),[p2pBusy,setP2pBusy]=useState(false),[p2pStatus,setP2pStatus]=useState('Not connected'),[peerConnected,setPeerConnected]=useState(false),[scanOpen,setScanOpen]=useState(false),[scanTarget,setScanTarget]=useState<'share'|'pair'>('share');
- const [pairCode,setPairCode]=useState(''),[pairJoinCode,setPairJoinCode]=useState(''),[pairedDevices,setPairedDevices]=useState<any[]>([]);
+ const [pairCode,setPairCode]=useState(''),[pairJoinCode,setPairJoinCode]=useState(''),[pairedDevices,setPairedDevices]=useState<any[]>([]),[relayEnabled,setRelayEnabled]=useState(false),[relayHost,setRelayHost]=useState(''),[relayKey,setRelayKey]=useState(''),[relayStatus,setRelayStatus]=useState('Direct P2P only'),[networkStatus,setNetworkStatus]=useState('');
  const [shareAllowMedia,setShareAllowMedia]=useState(true),[shareAllowImport,setShareAllowImport]=useState(false),[shareAllowHistory,setShareAllowHistory]=useState(true);
  const [incomingTransfer,setIncomingTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null),[transferProgress,setTransferProgress]=useState<{fileId:string;file:string;bytes:number;total:number;paused:boolean;pausable:boolean}|null>(null);
  const [sharedImport,setSharedImport]=useState<{manifest:SharedLibraryManifest;mediaByName:Record<string,string>}|null>(null),[sharedImportIds,setSharedImportIds]=useState<number[]>([]);
@@ -102,6 +102,29 @@ export default function App(){
   try{const peers=await libraryP2P.rememberedDevices();setPairedDevices(peers);}
   catch(error){setP2pStatus(error instanceof Error?error.message:'Could not load trusted devices.');}
  }
+
+ async function loadRelaySettings(){
+  try{const config=await libraryP2P.getRelayConfig();setRelayEnabled(!!config.enabled);if(config.customRelay?.kind==='relay'){setRelayHost(config.customRelay.host);setRelayKey(config.customRelay.keyHex);}else{setRelayHost('');setRelayKey('');}}
+  catch{}
+ }
+ async function saveRelaySettings(){
+  if(relayEnabled&&(!relayHost.trim()||!relayKey.trim())){Alert.alert('Relay details required','Enter your relay host and public key. You can keep relay disabled to use direct P2P only.');return}
+  setP2pBusy(true);
+  try{await libraryP2P.setRelayConfig({enabled:relayEnabled,customRelay:relayEnabled?{kind:'relay',host:relayHost.trim(),keyHex:relayKey.trim()}:null,customRelayFallback:relayEnabled});setRelayStatus(relayEnabled?'Custom relay fallback configured':'Direct P2P only');Alert.alert('Relay settings saved',relayEnabled?'Your custom relay fallback is configured.':'Relay fallback is disabled.');}
+  catch(error){Alert.alert('Relay setup failed',error instanceof Error?error.message:'Could not save relay settings.');}
+  finally{setP2pBusy(false)}
+ }
+ async function testRelaySettings(){
+  setP2pBusy(true);
+  try{const result=await libraryP2P.testCustomRelay();setRelayStatus(result.ok?`Relay reachable · ${Math.round(result.ms||0)} ms`:'Relay test failed');Alert.alert('Relay test',result.ok?`Custom relay responded in ${Math.round(result.ms||0)} ms.`:'The relay could not be reached. Check the host, key and network.');}
+  catch(error){setRelayStatus('Relay test failed');Alert.alert('Relay test failed',error instanceof Error?error.message:'The relay could not be tested.');}
+  finally{setP2pBusy(false)}
+ }
+ async function checkP2PNetwork(){
+  try{const result=await libraryP2P.checkNetwork();setNetworkStatus(result.status.toUpperCase());}
+  catch{setNetworkStatus('Unavailable')}
+ }
+
  async function createPairingCode(){
   setP2pBusy(true);
   try{const code=await libraryP2P.hostPairing();setPairCode(code);setP2pStatus('Waiting for a device to request pairing');}
@@ -338,7 +361,7 @@ export default function App(){
    <View style={{flexDirection:'row',gap:8,marginVertical:14}}>
     <Pressable onPress={()=>setConnectMode('share')} style={{flex:1,padding:10,borderRadius:11,backgroundColor:connectMode==='share'?'#342A55':C.panel,borderWidth:1,borderColor:connectMode==='share'?C.purple:C.line,alignItems:'center'}}><Text style={{fontSize:10,color:connectMode==='share'?'#E2D8FF':C.muted,fontWeight:'900'}}>Share</Text></Pressable>
     <Pressable onPress={()=>setConnectMode('join')} style={{flex:1,padding:10,borderRadius:11,backgroundColor:connectMode==='join'?'#342A55':C.panel,borderWidth:1,borderColor:connectMode==='join'?C.purple:C.line,alignItems:'center'}}><Text style={{fontSize:10,color:connectMode==='join'?'#E2D8FF':C.muted,fontWeight:'900'}}>Join</Text></Pressable>
-    <Pressable onPress={()=>{setConnectMode('devices');loadPairedDevices()}} style={{flex:1,padding:10,borderRadius:11,backgroundColor:connectMode==='devices'?'#342A55':C.panel,borderWidth:1,borderColor:connectMode==='devices'?C.purple:C.line,alignItems:'center'}}><Text style={{fontSize:10,color:connectMode==='devices'?'#E2D8FF':C.muted,fontWeight:'900'}}>Trusted devices</Text></Pressable>
+    <Pressable onPress={()=>{setConnectMode('devices');loadPairedDevices();loadRelaySettings();checkP2PNetwork()}} style={{flex:1,padding:10,borderRadius:11,backgroundColor:connectMode==='devices'?'#342A55':C.panel,borderWidth:1,borderColor:connectMode==='devices'?C.purple:C.line,alignItems:'center'}}><Text style={{fontSize:10,color:connectMode==='devices'?'#E2D8FF':C.muted,fontWeight:'900'}}>Trusted devices</Text></Pressable>
    </View>
    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{maxHeight:'72%'}}>
    {connectMode==='share'?<>
@@ -364,6 +387,13 @@ export default function App(){
     <View style={{flexDirection:'row',gap:8}}><Pressable onPress={()=>openQrScanner('pair')} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center'}]}><Text style={s.aiCopyOnlyText}>▣  Scan pairing QR</Text></Pressable><Pressable disabled={p2pBusy||pairJoinCode.trim().length!==64} onPress={joinPairingCode} style={[s.saveBtn,{flex:1,marginTop:0,opacity:p2pBusy||pairJoinCode.trim().length!==64?0.45:1}]}><Text style={s.saveText}>Pair device</Text></Pressable></View>
     <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:18,marginBottom:8}}><Text style={s.actionTitle}>Trusted devices · {pairedDevices.length}</Text><Pressable onPress={loadPairedDevices}><Text style={s.saveGeneratedText}>Refresh</Text></Pressable></View>
     {pairedDevices.length===0?<Text style={s.actionDesc}>No trusted devices yet. Pair another phone to see it here.</Text>:pairedDevices.map(device=><View key={device.remoteDevicePubkey} style={{padding:12,marginBottom:8,borderRadius:12,backgroundColor:C.panel,borderWidth:1,borderColor:C.line}}><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><View style={{flex:1}}><Text style={s.actionTitle}>{device.displayName||'Trusted phone'}</Text><Text style={s.actionDesc}>{device.deviceType||'phone'} · {device.blocked?'Blocked':'Trusted'}</Text><Text style={s.actionDesc}>Last seen: {device.lastSeenAt?new Date(device.lastSeenAt*1000).toLocaleString():'Unknown'}</Text></View><Pressable onPress={()=>forgetPairedDevice(device.remoteDevicePubkey)}><Text style={{color:C.red,fontSize:10,fontWeight:'900'}}>Forget</Text></Pressable></View></View>)}
+    <View style={{marginTop:18,paddingTop:14,borderTopWidth:1,borderTopColor:C.line}}>
+     <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={s.actionTitle}>Optional relay fallback</Text><Pressable onPress={()=>setRelayEnabled(!relayEnabled)} style={{width:42,height:24,borderRadius:15,backgroundColor:relayEnabled?C.purple2:'#34394A',justifyContent:'center',padding:3,alignItems:relayEnabled?'flex-end':'flex-start'}}><View style={{width:18,height:18,borderRadius:10,backgroundColor:'#FFF'}}/></Pressable></View>
+     <Text style={s.actionDesc}>Use your own relay if direct peer-to-peer connectivity fails. A relay requires a reachable relay service and its public key; it is not a free cloud service included with this app.</Text>
+     {relayEnabled?<><TextInput value={relayHost} onChangeText={setRelayHost} autoCapitalize="none" autoCorrect={false} placeholder="Relay host (hostname:port)" placeholderTextColor={C.muted} style={[s.field,{marginTop:10}]}/><TextInput value={relayKey} onChangeText={setRelayKey} autoCapitalize="none" autoCorrect={false} placeholder="Relay public key (hex)" placeholderTextColor={C.muted} style={[s.field,{marginTop:8}]}/></>:null}
+     <Text style={[s.actionDesc,{marginTop:8}]}>Network: {networkStatus||'Not checked'} · {relayStatus}</Text>
+     <View style={{flexDirection:'row',gap:8,marginTop:10}}><Pressable disabled={p2pBusy} onPress={saveRelaySettings} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center'}]}><Text style={s.aiCopyOnlyText}>Save relay settings</Text></Pressable><Pressable disabled={p2pBusy||!relayEnabled||!relayHost.trim()||!relayKey.trim()} onPress={testRelaySettings} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center',opacity:!relayEnabled||!relayHost.trim()||!relayKey.trim()?0.45:1}]}><Text style={s.aiCopyOnlyText}>Test relay</Text></Pressable></View>
+    </View>
    </>}
    {incomingTransfer?<View style={{marginTop:16,padding:13,borderRadius:13,backgroundColor:'#14251F',borderWidth:1,borderColor:'#285247'}}><Text style={{fontSize:11,color:C.green,fontWeight:'900'}}>INCOMING LIBRARY SNAPSHOT</Text><Text style={s.actionDesc}>{incomingTransfer.files.length} files are ready to receive. Nothing is imported until you review it.</Text><Pressable disabled={p2pBusy} onPress={receiveLibrarySnapshot} style={[s.saveBtn,{marginTop:10}]}><Text style={s.saveText}>{p2pBusy?'Receiving…':'Receive & preview library'}</Text></Pressable></View>:null}
    {transferProgress?<View style={{marginTop:12,padding:12,borderRadius:12,backgroundColor:C.panel2}}><Text style={s.actionTitle} numberOfLines={1}>{transferProgress.file}</Text><View style={{height:7,borderRadius:5,backgroundColor:C.line,overflow:'hidden',marginTop:9}}><View style={{height:7,width:`${transferProgress.total?Math.min(100,transferProgress.bytes/transferProgress.total*100):0}%`,backgroundColor:C.green}}/></View><Text style={s.actionDesc}>{transferProgress.total?Math.round(transferProgress.bytes/transferProgress.total*100)+'% · ':''}{(transferProgress.bytes/1024/1024).toFixed(1)} / {(transferProgress.total/1024/1024).toFixed(1)} MB{transferProgress.paused?' · Paused':''}</Text></View>:null}

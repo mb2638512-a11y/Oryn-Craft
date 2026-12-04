@@ -108,6 +108,8 @@ export function assertManifestCompatible(value: unknown): asserts value is Share
   if (manifest.prompts.length > 100_000 || manifest.totalAttachments > 10_000) {
     throw new Error('This library share exceeds the supported prompt or attachment limit.');
   }
+  if (manifest.categories !== undefined && (!Array.isArray(manifest.categories) || manifest.categories.length > 500 || manifest.categories.some(value => typeof value !== 'string' || value.length > 120))) throw new Error('The shared library contains invalid category metadata.');
+  if (manifest.collections !== undefined && (!Array.isArray(manifest.collections) || manifest.collections.length > 500 || manifest.collections.some(value => typeof value !== 'string' || value.length > 160))) throw new Error('The shared library contains invalid collection metadata.');
   const allowedPermissions: SharePermission[] = [
     'view_library', 'view_prompt_content', 'view_attachments', 'copy_prompts',
     'download_attachments', 'import_prompts', 'import_media', 'view_versions',

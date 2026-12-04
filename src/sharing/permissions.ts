@@ -79,6 +79,7 @@ export function filterManifestForPolicy(
     permissions: [...policy.permissions],
     prompts,
     totalAttachments: prompts.reduce((count, prompt) => count + prompt.attachments.length, 0),
+    tombstones: policy.permissions.includes('sync_deletions') ? (manifest.tombstones || []) : [],
   };
 }
 
@@ -109,10 +110,11 @@ export function assertManifestCompatible(value: unknown): asserts value is Share
     throw new Error('This library share exceeds the supported prompt or attachment limit.');
   }
   if (manifest.categories !== undefined && (!Array.isArray(manifest.categories) || manifest.categories.length > 500 || manifest.categories.some(value => typeof value !== 'string' || value.length > 120))) throw new Error('The shared library contains invalid category metadata.');
+  if (manifest.tombstones !== undefined && (!Array.isArray(manifest.tombstones) || manifest.tombstones.length > 100_000 || manifest.tombstones.some(item => !item || typeof item.originDeviceId !== 'string' || item.originDeviceId.length > 160 || !Number.isSafeInteger(item.originPromptId) || item.originPromptId < 0 || typeof item.deletedAt !== 'string' || !Number.isFinite(Date.parse(item.deletedAt))))) throw new Error('The shared library contains invalid deletion records.');
   if (manifest.collections !== undefined && (!Array.isArray(manifest.collections) || manifest.collections.length > 500 || manifest.collections.some(value => typeof value !== 'string' || value.length > 160))) throw new Error('The shared library contains invalid collection metadata.');
   const allowedPermissions: SharePermission[] = [
     'view_library', 'view_prompt_content', 'view_attachments', 'copy_prompts',
-    'download_attachments', 'import_prompts', 'import_media', 'view_versions',
+    'download_attachments', 'import_prompts', 'import_media', 'view_versions', 'sync_deletions',
   ];
   if (manifest.permissions.some(permission => !allowedPermissions.includes(permission))) {
     throw new Error('The shared library contains an unknown permission.');

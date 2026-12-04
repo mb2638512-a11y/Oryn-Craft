@@ -11,7 +11,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import QRCode from 'react-native-qrcode-svg';
 import { libraryP2P, type RendererTransferEvent } from './src/sharing/p2pClient';
 import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';
-import type { SharePermission, SharedLibraryManifest, SharedPromptRecord } from './src/sharing/types';
+import type { SharePermission, ShareScope, SharedLibraryManifest, SharedPromptRecord } from './src/sharing/types';
 
 type Attachment = { uri:string; name:string; type:'image'|'video' };
 type Prompt = { id:number; title:string; body:string; category:string; tags:string; favorite:number; created_at:string; attachments:string; collection?:string; used_count?:number; last_used?:string };
@@ -36,6 +36,7 @@ export default function App(){
  const [connectOpen,setConnectOpen]=useState(false),[connectMode,setConnectMode]=useState<'share'|'join'|'devices'>('share'),[joinCode,setJoinCode]=useState(''),[shareCode,setShareCode]=useState(''),[p2pBusy,setP2pBusy]=useState(false),[p2pStatus,setP2pStatus]=useState('Not connected'),[peerConnected,setPeerConnected]=useState(false),[scanOpen,setScanOpen]=useState(false),[scanTarget,setScanTarget]=useState<'share'|'pair'>('share');
  const [pairCode,setPairCode]=useState(''),[pairJoinCode,setPairJoinCode]=useState(''),[pairedDevices,setPairedDevices]=useState<any[]>([]),[relayEnabled,setRelayEnabled]=useState(false),[relayHost,setRelayHost]=useState(''),[relayKey,setRelayKey]=useState(''),[relayStatus,setRelayStatus]=useState('Direct P2P only'),[networkStatus,setNetworkStatus]=useState('');
  const [shareAllowMedia,setShareAllowMedia]=useState(true),[shareAllowImport,setShareAllowImport]=useState(false),[shareAllowHistory,setShareAllowHistory]=useState(true);
+ const [shareScope,setShareScope]=useState<'all'|'selected'|'category'|'collection'>('all'),[shareCategory,setShareCategory]=useState('AI'),[shareCollection,setShareCollection]=useState('');
  const [incomingTransfer,setIncomingTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null),[transferProgress,setTransferProgress]=useState<{fileId:string;file:string;bytes:number;total:number;paused:boolean;pausable:boolean}|null>(null);
  const [sharedImport,setSharedImport]=useState<{manifest:SharedLibraryManifest;mediaByName:Record<string,string>}|null>(null),[sharedImportIds,setSharedImportIds]=useState<number[]>([]);
  const categories=useMemo(()=>[...defaultCategories,...customCategories.filter(x=>!defaultCategories.includes(x))],[customCategories]);
@@ -162,8 +163,9 @@ export default function App(){
   if(selectedIds.length===0&&prompts.length>10000){Alert.alert('Too many prompts','Select a smaller group before sharing.');return}
   setP2pBusy(true);
   try{
-   const chosen=prompts.filter(prompt=>selectedIds.length===0||selectedIds.includes(prompt.id));
-   const scope=selectedIds.length?{kind:'selected' as const,promptIds:selectedIds}:{kind:'all' as const};
+   const chosen=prompts.filter(prompt=>shareScope==='selected'?selectedIds.includes(prompt.id):shareScope==='category'?prompt.category===shareCategory:shareScope==='collection'?prompt.collection===shareCollection:true);
+   if(!chosen.length)throw new Error('This sharing scope is empty. Choose another scope or add prompts first.');
+   const scope:ShareScope=shareScope==='selected'?{kind:'selected',promptIds:chosen.map(prompt=>prompt.id)}:shareScope==='category'?{kind:'categories',categories:[shareCategory]}:shareScope==='collection'?{kind:'collections',collections:[shareCollection]}:{kind:'all'};
    const permissions:SharePermission[]=['view_library','view_prompt_content'];
    if(shareAllowMedia)permissions.push('view_attachments','download_attachments');
    if(shareAllowImport){permissions.push('copy_prompts','import_prompts');if(shareAllowMedia)permissions.push('import_media');}
@@ -232,9 +234,11 @@ export default function App(){
       for(const attachment of prompt.attachments||[]){
        const source=attachment.transferName?sharedImport.mediaByName[attachment.transferName]:undefined;
        if(!source)continue;
-       const ext=attachment.name.includes('.')?attachment.name.split('.').pop():'bin';
+       if(attachment.mediaType!=='image'&&attachment.mediaType!=='video')continue;
+       const rawExt=attachment.name.includes('.')?attachment.name.split('.').pop():'bin';
+       const ext=rawExt&&/^[a-z0-9]{1,10}$/i.test(rawExt)?rawExt:'bin';
        const destination=mediaDir+`shared-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-       try{await FileSystem.copyAsync({from:source,to:destination});localAttachments.push({uri:destination,name:attachment.name,type:attachment.mediaType==='video'?'video':'image'});mediaAdded++}catch{}
+       try{await FileSystem.copyAsync({from:source,to:destination});localAttachments.push({uri:destination,name:attachment.name,type:attachment.mediaType});mediaAdded++}catch{}
       }
      }
      const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection) VALUES(?,?,?,?,?,?)',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),prompt.collection||'');
@@ -373,8 +377,12 @@ export default function App(){
     </View>}
     <Text style={[s.fieldLabel,{marginTop:16}]}>SHARE PERMISSIONS</Text>
     {[{title:'Include photos & videos',desc:'Send prompt attachments with the snapshot.',value:shareAllowMedia,set:setShareAllowMedia},{title:'Allow import to personal library',desc:'Recipient may import selected or all prompts.',value:shareAllowImport,set:setShareAllowImport},{title:'Include prompt version history',desc:'Include older saved versions.',value:shareAllowHistory,set:setShareAllowHistory}].map(item=><Pressable key={item.title} onPress={()=>item.set(!item.value)} style={{flexDirection:'row',alignItems:'center',paddingVertical:10,borderBottomWidth:1,borderBottomColor:C.line}}><View style={{flex:1}}><Text style={s.actionTitle}>{item.title}</Text><Text style={s.actionDesc}>{item.desc}</Text></View><View style={{width:42,height:24,borderRadius:15,backgroundColor:item.value?C.purple2:'#34394A',justifyContent:'center',padding:3,alignItems:item.value?'flex-end':'flex-start'}}><View style={{width:18,height:18,borderRadius:10,backgroundColor:'#FFF'}}/></View></Pressable>)}
-    <Text style={[s.actionDesc,{marginTop:10}]}>Scope: {selectedIds.length?selectedIds.length+' selected prompts':'entire library'}. Select prompts in Library first to share only those.</Text>
-    <Pressable disabled={!peerConnected||p2pBusy||!shareCode} style={[s.saveBtn,{opacity:!peerConnected||p2pBusy||!shareCode?0.45:1}]} onPress={sendLibrarySnapshot}><Text style={s.saveText}>{p2pBusy?'Preparing transfer…':peerConnected?'Send library snapshot':'Waiting for recipient to connect'}</Text></Pressable>
+    <Text style={[s.fieldLabel,{marginTop:16}]}>WHAT TO SHARE</Text>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:8}}>{([{id:'all',label:'Entire library'},{id:'selected',label:'Selected prompts'},{id:'category',label:'One category'},{id:'collection',label:'One collection'}] as const).map(item=><Pressable key={item.id} onPress={()=>setShareScope(item.id)} style={{paddingHorizontal:10,paddingVertical:8,borderRadius:15,backgroundColor:shareScope===item.id?'#342A55':C.panel2,borderWidth:1,borderColor:shareScope===item.id?C.purple:C.line}}><Text style={{fontSize:9,color:shareScope===item.id?'#E0D7FF':C.muted,fontWeight:'800'}}>{item.label}</Text></Pressable>)}</View>
+    {shareScope==='category'?<View style={{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:8}}>{categories.filter(name=>name!=='All').map(name=><Pressable key={name} onPress={()=>setShareCategory(name)} style={{paddingHorizontal:10,paddingVertical:7,borderRadius:14,backgroundColor:shareCategory===name?'#342A55':C.panel,borderWidth:1,borderColor:shareCategory===name?C.purple:C.line}}><Text style={{fontSize:9,color:shareCategory===name?'#E0D7FF':C.muted}}>{name} · {prompts.filter(prompt=>prompt.category===name).length}</Text></Pressable>)}</View>:null}
+    {shareScope==='collection'?<View style={{flexDirection:'row',flexWrap:'wrap',gap:7,marginBottom:8}}>{collections.map(name=><Pressable key={name} onPress={()=>setShareCollection(name)} style={{paddingHorizontal:10,paddingVertical:7,borderRadius:14,backgroundColor:shareCollection===name?'#342A55':C.panel,borderWidth:1,borderColor:shareCollection===name?C.purple:C.line}}><Text style={{fontSize:9,color:shareCollection===name?'#E0D7FF':C.muted}}>{name} · {prompts.filter(prompt=>prompt.collection===name).length}</Text></Pressable>)}</View>:null}
+    <Text style={[s.actionDesc,{marginTop:6,marginBottom:10}]}>{shareScope==='selected'?`${selectedIds.length} selected prompts`:shareScope==='category'?`${prompts.filter(prompt=>prompt.category===shareCategory).length} prompts in ${shareCategory}`:shareScope==='collection'?`${prompts.filter(prompt=>prompt.collection===shareCollection).length} prompts in ${shareCollection||'selected collection'}`:`${prompts.length} prompts · all categories and collections`}</Text>
+    <Pressable disabled={!peerConnected||p2pBusy||!shareCode||(shareScope==='selected'&&!selectedIds.length)||(shareScope==='collection'&&!shareCollection)} style={[s.saveBtn,{opacity:!peerConnected||p2pBusy||!shareCode||(shareScope==='selected'&&!selectedIds.length)||(shareScope==='collection'&&!shareCollection)?0.45:1}]} onPress={sendLibrarySnapshot}><Text style={s.saveText}>{p2pBusy?'Preparing transfer…':peerConnected?'Send library snapshot':'Waiting for recipient to connect'}</Text></Pressable>
    </>:connectMode==='join'?<>
     <Text style={s.actionTitle}>Join another phone's library share</Text><Text style={s.actionDesc}>Enter the join code from the owner's screen or scan their QR.</Text>
     <TextInput value={joinCode} onChangeText={setJoinCode} autoCapitalize="none" autoCorrect={false} placeholder="Paste 64-character join code" placeholderTextColor={C.muted} style={[s.field,{marginTop:13}]}/>

@@ -12,7 +12,8 @@ export type SharePermission =
   | 'download_attachments'
   | 'import_prompts'
   | 'import_media'
-  | 'view_versions';
+  | 'view_versions'
+  | 'sync_deletions';
 
 export type ShareScope =
   | { kind: 'all' }
@@ -88,6 +89,12 @@ export interface SharedPromptRecord {
   }>;
 }
 
+export interface SharedPromptTombstone {
+  originDeviceId: string;
+  originPromptId: number;
+  deletedAt: string;
+}
+
 export interface SharedLibraryManifest {
   protocol: 'adnan-library-share';
   protocolVersion: 1;
@@ -101,6 +108,7 @@ export interface SharedLibraryManifest {
   totalAttachments: number;
   categories?: string[];
   collections?: string[];
+  tombstones?: SharedPromptTombstone[];
 }
 
 export interface TransferProgress {
@@ -129,4 +137,5 @@ export const FULL_LIBRARY_PERMISSIONS: SharePermission[] = [
   'import_prompts',
   'import_media',
   'view_versions',
+  'sync_deletions',
 ];

@@ -1,67 +1,358 @@
- async function applyImport(skipDuplicates:boolean){if(!db||!importCandidate)return;setTransferBusy(true);try{const parsed=importCandidate,items=Array.isArray(parsed)?parsed:parsed.prompts;let added=0,restoredMedia=0,skipped=0;const mediaDir=(FileSystem.documentDirectory||'')+'prompt-media/';await FileSystem.makeDirectoryAsync(mediaDir,{intermediates:true});const existing=new Set(prompts.map(p=>(p.title+'|'+p.body+'|'+p.category).toLowerCase()));for(const p of items){if(typeof p?.title!=='string'||typeof p?.body!=='string')continue;const identity=(p.title+'|'+p.body+'|'+(p.category||'Other')).toLowerCase();if(skipDuplicates&&existing.has(identity)){skipped++;continue}const restored:Attachment[]=[];if(Array.isArray(p.attachments))for(let index=0;index<p.attachments.length;index++){const item=p.attachments[index];if(!item||typeof item.data!=='string'||!item.data)continue;try{const safeName=(typeof item.name==='string'?item.name:'attachment-'+index).replace(/[^a-z0-9._-]/gi,'_');const ext=safeName.includes('.')?safeName.split('.').pop():'bin';const uri=mediaDir+Date.now()+'-'+Math.random().toString(36).slice(2)+'.'+ext;await FileSystem.writeAsStringAsync(uri,item.data,{encoding:FileSystem.EncodingType.Base64});restored.push({uri,name:safeName,type:item.type==='video'?'video':'image'});restoredMedia++}catch{}}const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,favorite,attachments,used_count,last_used,collection) VALUES(?,?,?,?,?,?,?,?,?)',p.title,p.body,p.category||'Other',p.tags||'',p.favorite?1:0,JSON.stringify(restored),Number.isFinite(p.used_count)?Math.max(0,Math.floor(p.used_count)):0,typeof p.last_used==='string'?p.last_used:null,typeof p.collection==='string'?p.collection:'');if(typeof p.collection==='string'&&clean(p.collection))await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',clean(p.collection));if(inserted.lastInsertRowId&&Array.isArray(p.versions))for(const v of p.versions){if(typeof v?.title==='string'&&typeof v?.body==='string')await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',inserted.lastInsertRowId,v.title,v.body,v.category||'Other',v.tags||'',typeof v.created_at==='string'?v.created_at:new Date().toISOString())}added++;existing.add(identity)}if(Array.isArray(parsed.customCategories))for(const name of parsed.customCategories)if(typeof name==='string'&&clean(name))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',clean(name));if(Array.isArray(parsed.collections))for(const name of parsed.collections)if(typeof name==='string'&&clean(name))await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',clean(name));const saved=await db.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');setCustomCategories(saved.map(x=>x.name));const savedCollections=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');setCollections(savedCollections.map(x=>x.name));setImportCandidate(null);setSelectedIds([]);await refresh();Alert.alert('Import complete',added+' prompts added · '+skipped+' duplicates skipped · '+restoredMedia+' media files restored.')}catch{Alert.alert('Import failed','Some backup data could not be restored. Your existing library was not deleted.')}finally{setTransferBusy(false)}} async function applyImport(skipDuplicates:boolean){
-  if(!db||!importCandidate)return;
-  setTransferBusy(true);
-  const mediaDir=(FileSystem.documentDirectory||'')+'prompt-media/';
-  const createdMedia:string[]=[];
-  try{
-   const parsed:any=importCandidate;
-   const items:Array<any>=Array.isArray(parsed)?parsed:parsed.prompts;
-   if(!Array.isArray(items)||items.length>100000)throw new Error('The backup has an invalid prompt list or exceeds the supported record count.');
-   await FileSystem.makeDirectoryAsync(mediaDir,{intermediates:true});
-   const identityOf=(p:any)=>(String(p.title||'').trim()+'|'+String(p.body||'')+'|'+String(p.category||'Other')).toLocaleLowerCase();
-   const existing=new Set(prompts.map(p=>identityOf(p)));
-   let added=0,restoredMedia=0,skipped=0,invalid=0,missingMedia=0,restoredVersions=0;
-   await db.withTransactionAsync(async()=>{
-    for(const p of items){
-     if(!p||typeof p.title!=='string'||typeof p.body!=='string'||!p.title.trim()||p.title.length>500||p.body.length>200000){invalid++;continue}
-     const identity=identityOf(p);
-     if(skipDuplicates&&existing.has(identity)){skipped++;continue}
-     const restored:Attachment[]=[];
-     if(Array.isArray(p.attachments)){
-      for(let index=0;index<p.attachments.length;index++){
-       const item=p.attachments[index];
-       if(!item||typeof item.data!=='string'||!item.data){if(item?.missing)missingMedia++;continue}
-       if(item.data.length>140000000){missingMedia++;continue}
-       try{
-        const safeName=(typeof item.name==='string'?item.name:'attachment-'+index).replace(/[^a-z0-9._-]/gi,'_').slice(0,160)||('attachment-'+index);
-        const ext=safeName.includes('.')?safeName.split('.').pop():'bin';
-        const uri=mediaDir+Crypto.randomUUID()+'.'+(ext||'bin');
-        await FileSystem.writeAsStringAsync(uri,item.data,{encoding:FileSystem.EncodingType.Base64});
-        createdMedia.push(uri);
-        restored.push({uri,name:safeName,type:item.type==='video'?'video':'image'});
-        restoredMedia++;
-       }catch{missingMedia++}
-      }
-     }
-     const categoryName=clean(typeof p.category==='string'?p.category:'Other')||'Other';
-     const collectionName=clean(typeof p.collection==='string'?p.collection:'');
-     const tags=Array.isArray(p.tags)?p.tags.filter((tag:any)=>typeof tag==='string').join(','):typeof p.tags==='string'?p.tags:'';
-     const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,favorite,attachments,used_count,last_used,collection) VALUES(?,?,?,?,?,?,?,?,?)',p.title.trim(),p.body,categoryName,tags,p.favorite?1:0,JSON.stringify(restored),Number.isFinite(p.used_count)?Math.max(0,Math.floor(p.used_count)):0,typeof p.last_used==='string'?p.last_used:null,collectionName);
-     if(collectionName)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',collectionName);
-     if(inserted.lastInsertRowId&&Array.isArray(p.versions)){
-      for(const v of p.versions){
-       if(typeof v?.title==='string'&&typeof v?.body==='string'&&v.title.length<=500&&v.body.length<=200000){
-        await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',inserted.lastInsertRowId,v.title,v.body,clean(v.category||categoryName)||categoryName,typeof v.tags==='string'?v.tags:'',typeof v.created_at==='string'&&Number.isFinite(Date.parse(v.created_at))?v.created_at:new Date().toISOString());
-        restoredVersions++;
-       }
-      }
-     }
-     added++;existing.add(identity);
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, FlatList, Image, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as SQLite from 'expo-sqlite';
+import * as SecureStore from 'expo-secure-store';
+import * as Crypto from 'expo-crypto';
+import * as Clipboard from 'expo-clipboard';
+import { VideoView, useVideoPlayer } from 'expo-video';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import QRCode from 'react-native-qrcode-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { libraryP2P, type RendererTransferEvent } from './src/sharing/p2pClient';
+import { assertManifestCompatible, filterManifestForPolicy } from './src/sharing/permissions';
+import type { SharePermission, ShareScope, SharedLibraryManifest, SharedPromptRecord } from './src/sharing/types';
+
+type Attachment = { uri:string; name:string; type:'image'|'video' };
+type Prompt = { id:number; title:string; body:string; category:string; tags:string; favorite:number; created_at:string; attachments:string; collection?:string; used_count?:number; last_used?:string; sync_origin_device?:string; sync_origin_prompt_id?:number; sync_updated_at?:string };
+type PromptVersion = { id:number; prompt_id:number; title:string; body:string; category:string; tags:string; created_at:string };
+function OrynMark({size=44}:{size?:number}){return <Svg width={size} height={size} viewBox="0 0 64 64"><Defs><LinearGradient id="orynMarkGradient" x1="0%" y1="0%" x2="100%" y2="100%"><Stop offset="0%" stopColor="#F2E8FF"/><Stop offset="45%" stopColor="#B9A0FF"/><Stop offset="100%" stopColor="#63C7F2"/></LinearGradient></Defs><Rect x="1" y="1" width="62" height="62" rx="19" fill="#101629" stroke="#7665B7" strokeWidth="1.5"/><Path d="M32 9C19.3 9 9 19.3 9 32s10.3 23 23 23c6.4 0 12.2-2.6 16.4-6.8M32 9c12.7 0 23 10.3 23 23 0 5.7-2.1 10.9-5.5 14.9" fill="none" stroke="url(#orynMarkGradient)" strokeWidth="5.5" strokeLinecap="round"/><Path d="M23 23l15 9-15 9M38 32h13" fill="none" stroke="url(#orynMarkGradient)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round"/><Path d="M45 8l2 5.8 5.8 2-5.8 2-2 5.8-2-5.8-5.8-2 5.8-2z" fill="#F4EFFF"/></Svg>}
+function MediaViewer({media,onClose}:{media:Attachment|null;onClose:()=>void}){const player=useVideoPlayer(null);useEffect(()=>{let active=true;if(media?.type==='video'){player.replaceAsync(media.uri).then(()=>{if(active)player.play()}).catch(()=>{})}else{player.pause()}return()=>{active=false;player.pause()}},[media?.uri,media?.type,player]);return <Modal visible={!!media} animationType="fade" transparent onRequestClose={onClose}><View style={s.viewerShade}><View style={s.viewerHeader}><Text style={s.viewerTitle} numberOfLines={1}>{media?.name||'Attachment'}</Text><Pressable onPress={onClose} style={s.closeBtn}><Text style={s.closeTxt}>×</Text></Pressable></View>{media?.type==='image'?<Image source={{uri:media.uri}} style={s.viewerImage} resizeMode="contain"/>:media?.type==='video'?<VideoView player={player} style={s.viewerVideo} nativeControls fullscreenOptions={{enable:true}} contentFit="contain"/>:null}</View></Modal>}
+const defaultCategories=['All','Coding','AI','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
+const C={bg:'#080A12',panel:'#111522',panel2:'#171C2B',line:'#252B3D',text:'#F5F4FB',muted:'#9299AD',purple:'#9B82FF',purple2:'#7157E8',green:'#6BE0B2',gold:'#EACB80',red:'#F28B91'};
+const clean=(v:string)=>v.trim();
+const parseTags=(v:string)=>v.split(',').map(x=>x.trim()).filter(Boolean);
+
+export default function App(){
+ const [cameraPermission,requestCameraPermission]=useCameraPermissions();
+ const [db,setDb]=useState<SQLite.SQLiteDatabase|null>(null),[prompts,setPrompts]=useState<Prompt[]>([]),[customCategories,setCustomCategories]=useState<string[]>([]),[collections,setCollections]=useState<string[]>([]);
+ const [query,setQuery]=useState(''),[category,setCategory]=useState('All'),[collectionFilter,setCollectionFilter]=useState('All'),[tab,setTab]=useState<'library'|'favorites'|'templates'|'settings'>('library');
+ const [sort,setSort]=useState<'newest'|'recent'|'az'|'popular'>('newest'),[quickFilter,setQuickFilter]=useState<'all'|'media'|'used'>('all'),[editor,setEditor]=useState(false),[editing,setEditing]=useState<Prompt|null>(null),[detail,setDetail]=useState<Prompt|null>(null);
+ const [title,setTitle]=useState(''),[body,setBody]=useState(''),[cat,setCat]=useState('AI'),[tags,setTags]=useState(''),[attachments,setAttachments]=useState<Attachment[]>([]),[draftMediaUris,setDraftMediaUris]=useState<string[]>([]),[newCategory,setNewCategory]=useState(''),[collectionName,setCollectionName]=useState('');
+ const [tagFilter,setTagFilter]=useState(''),[busy,setBusy]=useState(false),[selectedIds,setSelectedIds]=useState<number[]>([]),[historyPrompt,setHistoryPrompt]=useState<Prompt|null>(null),[versions,setVersions]=useState<PromptVersion[]>([]),[selectedMedia,setSelectedMedia]=useState<Attachment|null>(null);
+ const [usePrompt,setUsePrompt]=useState<Prompt|null>(null),[variableValues,setVariableValues]=useState<Record<string,string>>({});
+ const [aiTarget,setAiTarget]=useState<'chatgpt'|'gemini'|'flow'|null>(null);
+ const [transferOpen,setTransferOpen]=useState(false),[transferScope,setTransferScope]=useState<'selected'|'category'|'all'>('all'),[transferCategory,setTransferCategory]=useState('AI'),[includeMedia,setIncludeMedia]=useState(true),[includeHistory,setIncludeHistory]=useState(true),[transferBusy,setTransferBusy]=useState(false);
+ const [importCandidate,setImportCandidate]=useState<any>(null),[importFileName,setImportFileName]=useState(''),[importDuplicateCount,setImportDuplicateCount]=useState(0);
+ const [connectOpen,setConnectOpen]=useState(false),[connectMode,setConnectMode]=useState<'share'|'join'|'devices'|'files'>('share'),[joinCode,setJoinCode]=useState(''),[shareCode,setShareCode]=useState(''),[p2pBusy,setP2pBusy]=useState(false),[p2pStatus,setP2pStatus]=useState('Not connected'),[peerConnected,setPeerConnected]=useState(false),[scanOpen,setScanOpen]=useState(false),[scanTarget,setScanTarget]=useState<'share'|'pair'>('share');
+ const [pairCode,setPairCode]=useState(''),[pairJoinCode,setPairJoinCode]=useState(''),[pairedDevices,setPairedDevices]=useState<any[]>([]),[relayEnabled,setRelayEnabled]=useState(false),[relayHost,setRelayHost]=useState(''),[relayKey,setRelayKey]=useState(''),[relayStatus,setRelayStatus]=useState('Direct P2P only'),[networkStatus,setNetworkStatus]=useState('');
+ const [shareAllowMedia,setShareAllowMedia]=useState(true),[shareAllowImport,setShareAllowImport]=useState(false),[shareAllowHistory,setShareAllowHistory]=useState(true),[shareAllowDeletes,setShareAllowDeletes]=useState(false),[applyRemoteDeletes,setApplyRemoteDeletes]=useState(false);
+ const [shareScope,setShareScope]=useState<'all'|'selected'|'category'|'collection'>('all'),[shareCategory,setShareCategory]=useState('AI'),[shareCollection,setShareCollection]=useState('');
+ const [incomingTransfer,setIncomingTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null),[incomingPhoneTransfer,setIncomingPhoneTransfer]=useState<{transferId:string;files:Array<{fileId:string;name:string;size:number}>}|null>(null),[phoneFiles,setPhoneFiles]=useState<Array<{uri:string;name:string;size?:number}>>([]),[transferProgress,setTransferProgress]=useState<{fileId:string;file:string;bytes:number;total:number;paused:boolean;pausable:boolean}|null>(null);
+ const [workspaceOpen,setWorkspaceOpen]=useState(false),[workspaceFiles,setWorkspaceFiles]=useState<Array<{name:string;uri:string;size:number;folder:string}>>([]),[workspaceBusy,setWorkspaceBusy]=useState(false);
+ const [sharedImport,setSharedImport]=useState<{manifest:SharedLibraryManifest;mediaByName:Record<string,string>}|null>(null),[sharedImportIds,setSharedImportIds]=useState<number[]>([]);
+ const [sharedCategoryFilter,setSharedCategoryFilter]=useState('All'),[sharedCollectionFilter,setSharedCollectionFilter]=useState('All'),[sharedIncludeMedia,setSharedIncludeMedia]=useState(true),[sharedIncludeHistory,setSharedIncludeHistory]=useState(true),[sharedPromptPreview,setSharedPromptPreview]=useState<SharedPromptRecord|null>(null);
+ const [syncConflictMode,setSyncConflictMode]=useState<'newer-wins'|'keep-local'|'remote-wins'|'add-only'>('newer-wins');
+ const [syncIncludeFavorites,setSyncIncludeFavorites]=useState(true),[syncIncludeUsage,setSyncIncludeUsage]=useState(true),[syncIncludeCategories,setSyncIncludeCategories]=useState(true),[syncIncludeCollections,setSyncIncludeCollections]=useState(true);
+ const categories=useMemo(()=>[...defaultCategories,...customCategories.filter(x=>!defaultCategories.includes(x))],[customCategories]);
+ const getAttachments=(p?:Prompt|null):Attachment[]=>{try{return p?.attachments?JSON.parse(p.attachments):[]}catch{return[]}};
+ const variableNames=useMemo(()=>usePrompt?Array.from(new Set(Array.from(usePrompt.body.matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1]))):[],[usePrompt]);
+ const generatedPrompt=useMemo(()=>usePrompt?usePrompt.body.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g,(_match,key)=>variableValues[key]??`{{${key}}}`): '',[usePrompt,variableValues]);
+ const missingVariables=variableNames.filter(name=>!clean(variableValues[name]||''));
+
+ useEffect(()=>{let alive=true;(async()=>{try{
+  const d=await SQLite.openDatabaseAsync('adnan-prompts.db');
+  await d.execAsync(`PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS prompts(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,category TEXT NOT NULL DEFAULT 'AI',favorite INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,tags TEXT NOT NULL DEFAULT ''); CREATE TABLE IF NOT EXISTS custom_categories(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE); CREATE TABLE IF NOT EXISTS prompt_versions(id INTEGER PRIMARY KEY AUTOINCREMENT,prompt_id INTEGER NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,category TEXT NOT NULL,tags TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS prompt_tombstones(origin_device TEXT NOT NULL,origin_prompt_id INTEGER NOT NULL,deleted_at TEXT NOT NULL,PRIMARY KEY(origin_device,origin_prompt_id));`);
+  const cols=await d.getAllAsync<{name:string}>('PRAGMA table_info(prompts)');
+  if(!cols.some(x=>x.name==='tags')) await d.execAsync("ALTER TABLE prompts ADD COLUMN tags TEXT NOT NULL DEFAULT ''");
+  if(!cols.some(x=>x.name==='attachments')) await d.execAsync("ALTER TABLE prompts ADD COLUMN attachments TEXT NOT NULL DEFAULT '[]'");
+  if(!cols.some(x=>x.name==='used_count')) await d.execAsync('ALTER TABLE prompts ADD COLUMN used_count INTEGER NOT NULL DEFAULT 0');
+  if(!cols.some(x=>x.name==='last_used')) await d.execAsync('ALTER TABLE prompts ADD COLUMN last_used TEXT');
+  if(!cols.some(x=>x.name==='collection')) await d.execAsync("ALTER TABLE prompts ADD COLUMN collection TEXT NOT NULL DEFAULT ''");
+  if(!cols.some(x=>x.name==='sync_origin_device')) await d.execAsync('ALTER TABLE prompts ADD COLUMN sync_origin_device TEXT');
+  if(!cols.some(x=>x.name==='sync_origin_prompt_id')) await d.execAsync('ALTER TABLE prompts ADD COLUMN sync_origin_prompt_id INTEGER');
+  if(!cols.some(x=>x.name==='sync_updated_at')) await d.execAsync('ALTER TABLE prompts ADD COLUMN sync_updated_at TEXT');
+  await d.execAsync('CREATE UNIQUE INDEX IF NOT EXISTS idx_prompts_sync_origin ON prompts(sync_origin_device,sync_origin_prompt_id) WHERE sync_origin_device IS NOT NULL AND sync_origin_prompt_id IS NOT NULL');
+  const savedCats=await d.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');
+  const savedCollections=await d.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');
+  const count=await d.getFirstAsync<{count:number}>('SELECT COUNT(*) count FROM prompts');
+  if(!count?.count){await d.runAsync('INSERT INTO prompts(title,body,category,tags) VALUES(?,?,?,?)','Senior coding partner','Act as a senior software engineer. First understand the goal, then propose an architecture, implement clean maintainable code, handle edge cases, and include tests.\n\nTask: {{task}}','Coding','engineering, code');await d.runAsync('INSERT INTO prompts(title,body,category,tags) VALUES(?,?,?,?)','Research analyst','Research {{topic}} thoroughly. Separate facts from assumptions, compare credible sources, identify uncertainty, and conclude with practical insights.','AI','research, analysis');await d.runAsync('INSERT INTO prompts(title,body,category,tags) VALUES(?,?,?,?)','Business idea validator','Evaluate {{idea}} for customer pain, target market, competition, differentiation, monetization, risks, and a low-cost validation experiment.','Business','startup, strategy');}
+  if(alive){setDb(d);setPrompts(await d.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id DESC'));setCustomCategories(savedCats.map(x=>x.name));setCollections(savedCollections.map(x=>x.name));}
+ }catch(e){Alert.alert('Database issue','Local storage could not be opened. Please restart the app.');}})();return()=>{alive=false}},[]);
+
+ useEffect(()=>{
+  const unsubscribe=libraryP2P.onEvent((event:RendererTransferEvent)=>{
+   if(event.type==='status'){
+    if(event.state==='download-progress'||event.state==='peer-download-progress'){
+     setTransferProgress({fileId:event.fileId||'',file:event.file||'File transfer',bytes:event.bytesTransferred||0,total:event.totalBytes||0,paused:!!event.paused,pausable:!!event.pausable});
+    }else if(event.state==='downloaded'||event.state==='peer-downloaded'||event.state==='download-failed'||event.state==='peer-download-failed'){
+     setTransferProgress(null);
     }
-    if(!Array.isArray(parsed)&&Array.isArray(parsed.customCategories))for(const name of parsed.customCategories)if(typeof name==='string'&&clean(name))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',clean(name));
-    if(!Array.isArray(parsed)&&Array.isArray(parsed.collections))for(const name of parsed.collections)if(typeof name==='string'&&clean(name))await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',clean(name));
-   });
-   const saved=await db.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');
-   setCustomCategories(saved.map(x=>x.name));
-   const savedCollections=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');
-   setCollections(savedCollections.map(x=>x.name));
-   setImportCandidate(null);setSelectedIds([]);await refresh();
-   Alert.alert('Import complete',added+' prompts added · '+skipped+' duplicates skipped · '+invalid+' invalid records ignored · '+restoredMedia+' media restored · '+missingMedia+' media unavailable · '+restoredVersions+' versions restored.');
-  }catch(error){
-   for(const uri of createdMedia)await FileSystem.deleteAsync(uri,{idempotent:true}).catch(()=>{});
-   Alert.alert('Import failed',error instanceof Error?error.message:'The backup could not be imported. The database transaction was rolled back; existing prompts were preserved.');
-  }finally{setTransferBusy(false)}
+    if(event.state==='peer-connected'){setPeerConnected(true);setP2pStatus('Peer connected · ready to share');}
+    else if(event.state==='peer-disconnected'||event.state==='peer-session-ended'){setPeerConnected(false);setP2pStatus('Peer disconnected');}
+    else if(event.state==='joined'){setP2pStatus('Joining peer network…');}
+    else if(event.state==='connection-type'){setP2pStatus(event.connectionType==='relay'?'Connected through relay':'Connected directly');}
+   }else if(event.type==='remember-requested'){
+    Alert.alert('Pair this device?',`${event.displayName} wants to add this phone as a trusted device. Only approve if you recognize the other phone.`,[
+     {text:'Decline',style:'cancel',onPress:()=>libraryP2P.rememberVote({transferId:event.transferId,peerKey:event.peerKey,vote:'no',isMine:false}).catch(()=>{})},
+     {text:'Pair device',onPress:()=>libraryP2P.rememberVote({transferId:event.transferId,peerKey:event.peerKey,vote:'remember',isMine:false}).then(()=>loadPairedDevices()).catch(error=>Alert.alert('Pairing failed',String(error)))}
+    ]);
+   }else if(event.type==='remember-confirmed'){
+    setP2pStatus('Trusted device paired successfully');loadPairedDevices();
+   }else if(event.type==='remember-declined'){
+    setP2pStatus('Pairing request was declined');
+   }else if(event.type==='pairing-peer-connected'){
+    setP2pStatus('Pairing handshake established · waiting for approval');
+   }else if(event.type==='transfer-ready'){
+    const files=event.files.filter(file=>file.kind==='file').map(file=>({fileId:file.id,name:file.name,size:file.size}));
+    if(files.some(file=>['oryn-library-manifest.json','elaris-library-manifest.json','adnan-library-manifest.json'].includes(file.name))){
+     setIncomingTransfer({transferId:event.transferId,files});
+     setP2pStatus('Incoming library snapshot · ready to receive');
+    }else if(files.length){setIncomingPhoneTransfer({transferId:event.transferId,files});setP2pStatus('Incoming phone files · ready to receive');}
+   }else if(event.type==='error'){
+    setP2pStatus('Connection error · '+event.message);
+   }
+  });
+  return unsubscribe;
+ },[]);
+
+ async function openQrScanner(target:'share'|'pair'='share'){setScanTarget(target);const permission=cameraPermission?.granted?cameraPermission:await requestCameraPermission();if(permission.granted)setScanOpen(true);else Alert.alert('Camera permission required','Allow camera access to scan a library connection QR code.');}
+
+ async function loadPairedDevices(){
+  try{const peers=await libraryP2P.rememberedDevices();setPairedDevices(peers);}
+  catch(error){setP2pStatus(error instanceof Error?error.message:'Could not load trusted devices.');}
  }
+
+ async function loadRelaySettings(){
+  try{const config=await libraryP2P.getRelayConfig();setRelayEnabled(!!config.enabled);if(config.customRelay?.kind==='relay'){setRelayHost(config.customRelay.host);setRelayKey(config.customRelay.keyHex);}else{setRelayHost('');setRelayKey('');}}
+  catch{}
+ }
+ async function saveRelaySettings(){
+  if(relayEnabled&&(!relayHost.trim()||!relayKey.trim())){Alert.alert('Relay details required','Enter your relay host and public key. You can keep relay disabled to use direct P2P only.');return}
+  setP2pBusy(true);
+  try{await libraryP2P.setRelayConfig({enabled:relayEnabled,customRelay:relayEnabled?{kind:'relay',host:relayHost.trim(),keyHex:relayKey.trim()}:null,customRelayFallback:relayEnabled});setRelayStatus(relayEnabled?'Custom relay fallback configured':'Direct P2P only');Alert.alert('Relay settings saved',relayEnabled?'Your custom relay fallback is configured.':'Relay fallback is disabled.');}
+  catch(error){Alert.alert('Relay setup failed',error instanceof Error?error.message:'Could not save relay settings.');}
+  finally{setP2pBusy(false)}
+ }
+ async function testRelaySettings(){
+  setP2pBusy(true);
+  try{const result=await libraryP2P.testCustomRelay();setRelayStatus(result.ok?`Relay reachable · ${Math.round(result.ms||0)} ms`:'Relay test failed');Alert.alert('Relay test',result.ok?`Custom relay responded in ${Math.round(result.ms||0)} ms.`:'The relay could not be reached. Check the host, key and network.');}
+  catch(error){setRelayStatus('Relay test failed');Alert.alert('Relay test failed',error instanceof Error?error.message:'The relay could not be tested.');}
+  finally{setP2pBusy(false)}
+ }
+ async function checkP2PNetwork(){
+  try{const result=await libraryP2P.checkNetwork();setNetworkStatus(result.status.toUpperCase());}
+  catch{setNetworkStatus('Unavailable')}
+ }
+
+ async function createPairingCode(){
+  setP2pBusy(true);
+  try{const code=await libraryP2P.hostPairing();setPairCode(code);setP2pStatus('Waiting for a device to request pairing');}
+  catch(error){Alert.alert('Could not create pairing code',error instanceof Error?error.message:'Please try again.');}
+  finally{setP2pBusy(false)}
+ }
+ async function joinPairingCode(){
+  setP2pBusy(true);
+  try{await libraryP2P.joinPairing(pairJoinCode);setP2pStatus('Pairing with the trusted device…');}
+  catch(error){Alert.alert('Pairing failed',error instanceof Error?error.message:'Check the code and try again.');}
+  finally{setP2pBusy(false)}
+ }
+ async function forgetPairedDevice(peerKey:string){
+  Alert.alert('Forget trusted device?','This device will no longer be remembered by this phone.',[
+   {text:'Cancel',style:'cancel'},
+   {text:'Forget',style:'destructive',onPress:async()=>{try{await libraryP2P.forgetDevice(peerKey);await loadPairedDevices();}catch(error){Alert.alert('Could not forget device',String(error));}}}
+  ]);
+ }
+
+ async function createLibraryShareCode(){
+  setP2pBusy(true);setP2pStatus('Starting secure P2P engine…');
+  try{const code=await libraryP2P.createShareCode();setShareCode(code);setPeerConnected(false);setP2pStatus('Waiting for another device to connect');}
+  catch(error){Alert.alert('Could not create share code',error instanceof Error?error.message:'Please try again.');setP2pStatus('Not connected');}
+  finally{setP2pBusy(false)}
+ }
+ async function connectToLibrary(){
+  setP2pBusy(true);setP2pStatus('Connecting to peer network…');
+  try{await libraryP2P.connectWithCode(joinCode);setP2pStatus('Searching for the other device…');}
+  catch(error){Alert.alert('Could not connect',error instanceof Error?error.message:'Check the code and try again.');setP2pStatus('Not connected');}
+  finally{setP2pBusy(false)}
+ }
+ async function sendLibrarySnapshot(){
+  if(!peerConnected){Alert.alert('Device not connected','Generate a code and wait for the other device to connect first.');return}
+  if(!prompts.length){Alert.alert('Library is empty','Add prompts before sharing your library.');return}
+  if(selectedIds.length===0&&prompts.length>10000){Alert.alert('Too many prompts','Select a smaller group before sharing.');return}
+  setP2pBusy(true);
+  try{
+   let deviceId=await SecureStore.getItemAsync('adnan.library.device.id');if(!deviceId){deviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',deviceId)}
+   const localRows=await db!.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id');
+   for(const row of localRows)if(!row.sync_origin_device||!row.sync_origin_prompt_id){await db!.runAsync('UPDATE prompts SET sync_origin_device=?,sync_origin_prompt_id=?,sync_updated_at=COALESCE(sync_updated_at,created_at) WHERE id=?',deviceId,row.id,row.id)}
+   const chosen=localRows.filter(prompt=>shareScope==='selected'?selectedIds.includes(prompt.id):shareScope==='category'?prompt.category===shareCategory:shareScope==='collection'?prompt.collection===shareCollection:true);
+   if(!chosen.length)throw new Error('This sharing scope is empty. Choose another scope or add prompts first.');
+   const scope:ShareScope=shareScope==='selected'?{kind:'selected',promptIds:chosen.map(prompt=>prompt.id)}:shareScope==='category'?{kind:'categories',categories:[shareCategory]}:shareScope==='collection'?{kind:'collections',collections:[shareCollection]}:{kind:'all'};
+   const permissions:SharePermission[]=['view_library','view_prompt_content'];
+   if(shareAllowMedia)permissions.push('view_attachments','download_attachments');
+   if(shareAllowImport){permissions.push('copy_prompts','import_prompts');if(shareAllowMedia)permissions.push('import_media');if(shareAllowDeletes&&shareScope==='all')permissions.push('sync_deletions');}
+   if(shareAllowHistory)permissions.push('view_versions');
+   const mediaFiles:Array<{path:string;name:string}>=[];
+   const records:SharedPromptRecord[]=[];
+   for(const prompt of chosen){
+    const promptMedia=shareAllowMedia?getAttachments(prompt):[];
+    const sharedAttachments=promptMedia.map((media,index)=>{
+     const safe=media.name.replace(/[^a-z0-9._-]/gi,'_').slice(0,90)||'media';
+     const transferName=`prompt-${prompt.id}-${index}-${safe}`;
+     mediaFiles.push({path:media.uri,name:transferName});
+     return {id:`${prompt.id}-${index}`,name:media.name,mediaType:media.type,size:undefined,transferName};
+    });
+    const history=shareAllowHistory&&db?await db.getAllAsync<PromptVersion>('SELECT * FROM prompt_versions WHERE prompt_id=? ORDER BY id DESC',prompt.id):[];
+    records.push({id:prompt.id,title:prompt.title,body:prompt.body,category:prompt.category,tags:parseTags(prompt.tags||''),collection:prompt.collection||undefined,createdAt:prompt.created_at,updatedAt:prompt.sync_updated_at||prompt.created_at,originDeviceId:prompt.sync_origin_device||deviceId,originPromptId:prompt.sync_origin_prompt_id||prompt.id,syncUpdatedAt:prompt.sync_updated_at||prompt.created_at,favorite:syncIncludeFavorites?!!prompt.favorite:undefined,usedCount:syncIncludeUsage?(prompt.used_count||0):undefined,lastUsed:syncIncludeUsage?(prompt.last_used||undefined):undefined,attachments:sharedAttachments,versions:shareAllowHistory?history.map(version=>({title:version.title,body:version.body,category:version.category,tags:parseTags(version.tags||''),createdAt:version.created_at})):undefined});
+   }
+   const tombstoneRows=shareAllowDeletes&&shareScope==='all'?await db!.getAllAsync<{origin_device:string;origin_prompt_id:number;deleted_at:string}>('SELECT origin_device,origin_prompt_id,deleted_at FROM prompt_tombstones ORDER BY deleted_at'):[];
+   const base:SharedLibraryManifest={protocol:'adnan-library-share',protocolVersion:1,shareId:`share-${Date.now()}`,ownerDeviceId:deviceId,libraryName:'ORYN Craft',createdAt:new Date().toISOString(),scope,permissions,prompts:records,totalAttachments:records.reduce((n,p)=>n+p.attachments.length,0),categories:syncIncludeCategories?[...new Set(chosen.map(p=>p.category))]:undefined,collections:syncIncludeCollections?[...new Set(chosen.map(p=>p.collection||'').filter(Boolean))]:undefined,tombstones:tombstoneRows.map(item=>({originDeviceId:item.origin_device,originPromptId:item.origin_prompt_id,deletedAt:item.deleted_at}))};
+   const manifest=filterManifestForPolicy(base,{scope,permissions,uses:0});
+   const manifestPath=(FileSystem.cacheDirectory||FileSystem.documentDirectory||'')+`oryn-library-manifest-${Date.now()}.json`;
+   await FileSystem.writeAsStringAsync(manifestPath,JSON.stringify(manifest),{encoding:FileSystem.EncodingType.UTF8});
+   const files=[{path:manifestPath,name:'oryn-library-manifest.json'},...mediaFiles.filter(file=>manifest.prompts.some(prompt=>prompt.attachments.some(a=>a.transferName===file.name)))];
+   const accepted=await libraryP2P.shareFiles(files);
+   setP2pStatus(`Shared ${accepted} files · waiting for recipient`);
+   Alert.alert('Library snapshot sent',`${manifest.prompts.length} prompts and ${manifest.totalAttachments} media attachments were offered to the connected device.`);
+  }catch(error){Alert.alert('Share failed',error instanceof Error?error.message:'The library snapshot could not be sent.');}
+  finally{setP2pBusy(false)}
+ }
+ async function endLibraryConnection(){setP2pBusy(true);try{await libraryP2P.disconnect();setShareCode('');setJoinCode('');setPairCode('');setPairJoinCode('');setPeerConnected(false);setIncomingTransfer(null);setTransferProgress(null);setP2pStatus('Disconnected');}catch(error){Alert.alert('Disconnect failed',error instanceof Error?error.message:'Please try again.');}finally{setP2pBusy(false)}}
+ async function pickPhoneFiles(){try{const result=await DocumentPicker.getDocumentAsync({multiple:true,copyToCacheDirectory:true});if(result.canceled)return;const picked=result.assets.map(asset=>({uri:asset.uri,name:asset.name,size:asset.size}));setPhoneFiles(picked);}catch(error){Alert.alert('File selection failed',error instanceof Error?error.message:'Could not open the Android file picker.');}}
+ async function sendPhoneFiles(){if(!peerConnected){Alert.alert('Connect first','Connect to the receiving device before sending phone files.');return;}if(!phoneFiles.length)return;setP2pBusy(true);try{const accepted=await libraryP2P.shareFiles(phoneFiles.map(file=>({path:file.uri,name:file.name})));setP2pStatus('Phone files offered · '+accepted+' files');Alert.alert('Phone files sent',accepted+' files were offered. The receiver must accept the transfer.');setPhoneFiles([]);}catch(error){Alert.alert('File transfer failed',error instanceof Error?error.message:'Could not send these files.');}finally{setP2pBusy(false)}}
+ async function receivePhoneFiles(){if(!incomingPhoneTransfer)return;setP2pBusy(true);try{const results=await libraryP2P.downloadFiles(incomingPhoneTransfer.transferId,incomingPhoneTransfer.files,'workspace');const saved=results.filter(file=>file.ok&&file.savedTo);setIncomingPhoneTransfer(null);await refreshWorkspace();Alert.alert('Phone transfer complete',saved.length+' of '+incomingPhoneTransfer.files.length+' files saved in your ORYN Craft Workspace on this phone.');}catch(error){Alert.alert('Receive failed',error instanceof Error?error.message:'Could not receive the phone files.');}finally{setP2pBusy(false)}}
+ async function refreshWorkspace(){try{const files=await libraryP2P.listWorkspaceFiles();setWorkspaceFiles(files);}catch(error){Alert.alert('Workspace unavailable',error instanceof Error?error.message:'Could not read your workspace.');}}
+ async function openWorkspace(){setWorkspaceBusy(true);try{await libraryP2P.ensureWorkspace();const files=await libraryP2P.listWorkspaceFiles();setWorkspaceFiles(files);setWorkspaceOpen(true);}catch(error){Alert.alert('Workspace unavailable',error instanceof Error?error.message:'Could not open your workspace.');}finally{setWorkspaceBusy(false)}}
+ async function shareWorkspaceFile(uri:string){try{await Sharing.shareAsync(uri,{dialogTitle:'Open or share workspace file'});}catch(error){Alert.alert('Could not open file',error instanceof Error?error.message:'No compatible app is available to open this file.');}}
+ async function receiveLibrarySnapshot(){
+  if(!incomingTransfer)return;
+  setP2pBusy(true);
+  try{
+   const results=await libraryP2P.downloadFiles(incomingTransfer.transferId,incomingTransfer.files);
+   const manifestFile=results.find(file=>(file.fileName==='oryn-library-manifest.json'||file.fileName==='elaris-library-manifest.json'||file.fileName==='adnan-library-manifest.json')&&file.ok&&file.savedTo);
+   if(!manifestFile?.savedTo)throw new Error('The library manifest was not received successfully.');
+   const raw=await FileSystem.readAsStringAsync(manifestFile.savedTo,{encoding:FileSystem.EncodingType.UTF8});
+   const parsed=JSON.parse(raw) as unknown;assertManifestCompatible(parsed);
+   const mediaByName:Record<string,string>={};
+   for(const file of results)if(file.ok&&file.savedTo)mediaByName[file.fileName]=file.savedTo;
+   setSharedImport({manifest:parsed,mediaByName});
+   setSharedImportIds(parsed.prompts.map(prompt=>prompt.id));
+   setIncomingTransfer(null);
+   setP2pStatus('Library snapshot received');
+  }catch(error){Alert.alert('Receive failed',error instanceof Error?error.message:'Could not receive the shared library.');}
+  finally{setP2pBusy(false)}
+ }
+ async function importSharedLibrary(skipDuplicates=true){
+  if(!db||!sharedImport)return;
+  if(!sharedImport.manifest.permissions.includes('import_prompts')){Alert.alert('Import not allowed','The owner shared this library as view-only.');return}
+  const selected=sharedImport.manifest.prompts.filter(prompt=>sharedImportIds.includes(prompt.id));
+  if(!selected.length){Alert.alert('Select prompts','Choose at least one prompt to import.');return}
+  setP2pBusy(true);
+  try{
+   const mediaDir=(FileSystem.documentDirectory||'')+'prompt-media/';
+   await FileSystem.makeDirectoryAsync(mediaDir,{intermediates:true});
+   const existing=new Set(prompts.map(prompt=>(prompt.title+'|'+prompt.body+'|'+prompt.category).toLowerCase()));
+   let added=0,updated=0,skipped=0,mediaAdded=0,deleted=0;const deletedMedia:string[]=[];
+   await db.withTransactionAsync(async()=>{
+    for(const prompt of selected){
+     const identity=(prompt.title+'|'+(prompt.body||'')+'|'+prompt.category).toLowerCase();
+     const originDevice=prompt.originDeviceId||sharedImport.manifest.ownerDeviceId;
+     const originPrompt=prompt.originPromptId??prompt.id;
+     const remoteUpdatedAt=Date.parse(prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt)||0;
+     const localTombstone=await db.getFirstAsync<{deleted_at:string}>('SELECT deleted_at FROM prompt_tombstones WHERE origin_device=? AND origin_prompt_id=?',originDevice,originPrompt);
+     if(localTombstone){const deletedAt=Date.parse(localTombstone.deleted_at)||0;if(deletedAt>=remoteUpdatedAt){skipped++;continue}await db.runAsync('DELETE FROM prompt_tombstones WHERE origin_device=? AND origin_prompt_id=?',originDevice,originPrompt)}
+     const matched=await db.getFirstAsync<{id:number;sync_updated_at:string|null;attachments:string;favorite:number;used_count:number;last_used:string|null;collection:string}>('SELECT id,sync_updated_at,attachments,favorite,used_count,last_used,collection FROM prompts WHERE sync_origin_device=? AND sync_origin_prompt_id=?',originDevice,originPrompt);
+     let targetId:number|null=matched?.id??null;
+     if(matched){
+      const remoteTime=Date.parse(prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt)||0;
+      const localTime=Date.parse(matched.sync_updated_at||'')||0;
+      const shouldUpdate=syncConflictMode==='remote-wins'||(syncConflictMode==='newer-wins'&&remoteTime>localTime);
+      if(!shouldUpdate){skipped++;continue}
+     }else if(syncConflictMode==='add-only'&&existing.has(identity)){skipped++;continue}
+     else if(skipDuplicates&&existing.has(identity)){skipped++;continue}
+     const localAttachments:Attachment[]=[];
+     if(sharedIncludeMedia&&sharedImport.manifest.permissions.includes('import_media')){
+      for(const attachment of prompt.attachments||[]){
+       const source=attachment.transferName?sharedImport.mediaByName[attachment.transferName]:undefined;
+       if(!source)continue;
+       if(attachment.mediaType!=='image'&&attachment.mediaType!=='video')continue;
+       const rawExt=attachment.name.includes('.')?attachment.name.split('.').pop():'bin';
+       const ext=rawExt&&/^[a-z0-9]{1,10}$/i.test(rawExt)?rawExt:'bin';
+       const destination=mediaDir+`shared-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+       try{await FileSystem.copyAsync({from:source,to:destination});localAttachments.push({uri:destination,name:attachment.name,type:attachment.mediaType});mediaAdded++}catch{}
+      }
+     }
+     if(targetId!==null){
+      const finalAttachments=sharedIncludeMedia&&sharedImport.manifest.permissions.includes('import_media')?localAttachments:JSON.parse(matched?.attachments||'[]') as Attachment[];
+      await db.runAsync('UPDATE prompts SET title=?,body=?,category=?,tags=?,attachments=?,collection=?,favorite=?,used_count=?,last_used=?,sync_updated_at=? WHERE id=?',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(finalAttachments),syncIncludeCollections?(prompt.collection||''):(matched?.collection||''),syncIncludeFavorites?(prompt.favorite===undefined?(matched?.favorite||0):(prompt.favorite?1:0)):(matched?.favorite||0),syncIncludeUsage?(prompt.usedCount===undefined?(matched?.used_count||0):prompt.usedCount):(matched?.used_count||0),syncIncludeUsage?(prompt.lastUsed===undefined?(matched?.last_used||null):prompt.lastUsed):(matched?.last_used||null),prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt,targetId);
+      updated++;
+      if(sharedIncludeHistory&&prompt.versions){await db.runAsync('DELETE FROM prompt_versions WHERE prompt_id=?',targetId);for(const version of prompt.versions)await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',targetId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt)}
+     }else{
+      const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection,favorite,used_count,last_used,sync_origin_device,sync_origin_prompt_id,sync_updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',prompt.title,prompt.body||'',prompt.category||'Other',(prompt.tags||[]).join(', '),JSON.stringify(localAttachments),syncIncludeCollections?(prompt.collection||''):'',syncIncludeFavorites&&prompt.favorite?1:0,syncIncludeUsage?(prompt.usedCount||0):0,syncIncludeUsage?(prompt.lastUsed||null):null,originDevice,originPrompt,prompt.syncUpdatedAt||prompt.updatedAt||prompt.createdAt);
+      targetId=inserted.lastInsertRowId;
+      added++;
+      if(sharedIncludeHistory)for(const version of prompt.versions||[])await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',targetId,version.title,version.body,version.category,(version.tags||[]).join(', '),version.createdAt);
+     }
+     if(syncIncludeCategories&&prompt.category&&!defaultCategories.includes(prompt.category))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',prompt.category);if(syncIncludeCollections&&prompt.collection)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',prompt.collection);
+     existing.add(identity);
+    }
+    if(applyRemoteDeletes&&sharedImport.manifest.permissions.includes('sync_deletions'))for(const tombstone of sharedImport.manifest.tombstones||[]){const victim=await db.getFirstAsync<{id:number;attachments:string;sync_updated_at:string|null}>('SELECT id,attachments,sync_updated_at FROM prompts WHERE sync_origin_device=? AND sync_origin_prompt_id=?',tombstone.originDeviceId,tombstone.originPromptId);if(!victim)continue;const deletedAt=Date.parse(tombstone.deletedAt)||0,localAt=Date.parse(victim.sync_updated_at||'')||0;if(deletedAt<=localAt)continue;try{for(const media of JSON.parse(victim.attachments||'[]') as Attachment[])if(media.uri)deletedMedia.push(media.uri)}catch{}await db.runAsync('DELETE FROM prompt_versions WHERE prompt_id=?',victim.id);await db.runAsync('DELETE FROM prompts WHERE id=?',victim.id);await db.runAsync('INSERT OR REPLACE INTO prompt_tombstones(origin_device,origin_prompt_id,deleted_at) VALUES(?,?,?)',tombstone.originDeviceId,tombstone.originPromptId,tombstone.deletedAt);deleted++;}
+   });
+   for(const uri of deletedMedia)try{await FileSystem.deleteAsync(uri,{idempotent:true})}catch{}
+   if(syncIncludeCategories)for(const name of sharedImport.manifest.categories||[])if(!defaultCategories.includes(name))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',name);
+   if(syncIncludeCollections)for(const name of sharedImport.manifest.collections||[])await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',name);
+   const savedCats=await db.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');setCustomCategories(savedCats.map(item=>item.name));
+   const savedCollections=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');setCollections(savedCollections.map(item=>item.name));
+   setSharedImport(null);setSharedImportIds([]);setSharedPromptPreview(null);setSharedCategoryFilter('All');setSharedCollectionFilter('All');setConnectOpen(false);await refresh();
+   Alert.alert('Sync complete',`${added} prompts added · ${updated} updated · ${deleted} remote deletions applied · ${mediaAdded} media files restored · ${skipped} unchanged/conflicting prompts kept.`);
+  }catch(error){Alert.alert('Import failed',error instanceof Error?error.message:'Could not import the selected prompts.');}
+  finally{setP2pBusy(false)}
+ }
+
+ async function refresh(){if(db)setPrompts(await db.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id DESC'))}
+ const filtered=useMemo(()=>{let rows=prompts.filter(p=>(tab!=='favorites'||p.favorite===1)&&(category==='All'||p.category===category)&&(collectionFilter==='All'||p.collection===collectionFilter)&&(quickFilter==='all'||(quickFilter==='media'?getAttachments(p).length>0:(p.used_count||0)>0))&&(!tagFilter||parseTags(p.tags).some(t=>t.toLowerCase()===tagFilter.toLowerCase()))&&(!query||[p.title,p.body,p.tags,p.category,p.collection||''].join(' ').toLowerCase().includes(query.toLowerCase())));return rows.sort((a,b)=>sort==='az'?a.title.localeCompare(b.title):sort==='popular'?(b.used_count||0)-(a.used_count||0):sort==='recent'?String(b.last_used||'').localeCompare(String(a.last_used||'')):b.id-a.id)},[prompts,tab,category,collectionFilter,tagFilter,query,sort,quickFilter]);
+ const totalFav=prompts.filter(p=>p.favorite===1).length;
+ function openNew(){setEditing(null);setTitle('');setBody('');setCat(category==='All'?'AI':category);setTags('');setAttachments([]);setDraftMediaUris([]);setNewCategory('');setCollectionName(collectionFilter==='All'?'':collectionFilter);setEditor(true)}
+ function openEdit(p:Prompt){setEditing(p);setTitle(p.title);setBody(p.body);setCat(p.category);setTags(p.tags||'');setAttachments(getAttachments(p));setDraftMediaUris([]);setNewCategory('');setCollectionName(p.collection||'');setDetail(null);setEditor(true)}
+ async function save(){if(!db||!clean(title)||!clean(body)){Alert.alert('Complete the prompt','A title and prompt text are required.');return}setBusy(true);try{const media=JSON.stringify(attachments),stamp=new Date().toISOString();let deviceId=await SecureStore.getItemAsync('adnan.library.device.id');if(!deviceId){deviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',deviceId)}if(editing){await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags) VALUES(?,?,?,?,?)',editing.id,editing.title,editing.body,editing.category,editing.tags||'');await db.runAsync('UPDATE prompts SET title=?,body=?,category=?,tags=?,attachments=?,collection=?,sync_origin_device=COALESCE(sync_origin_device,?),sync_origin_prompt_id=COALESCE(sync_origin_prompt_id,id),sync_updated_at=? WHERE id=?',clean(title),clean(body),cat,clean(tags),media,clean(collectionName),deviceId,stamp,editing.id);const kept=new Set(attachments.map(a=>a.uri));const otherPrompts=prompts.filter(p=>p.id!==editing.id);for(const old of getAttachments(editing)){if(!kept.has(old.uri)&&!otherPrompts.some(p=>getAttachments(p).some(a=>a.uri===old.uri))){try{await FileSystem.deleteAsync(old.uri,{idempotent:true})}catch{}}}}else{const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection,sync_origin_device,sync_updated_at) VALUES(?,?,?,?,?,?,?,?)',clean(title),clean(body),cat,clean(tags),media,clean(collectionName),deviceId,stamp);await db.runAsync('UPDATE prompts SET sync_origin_prompt_id=? WHERE id=?',inserted.lastInsertRowId,inserted.lastInsertRowId)}if(clean(collectionName)){await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',clean(collectionName));const saved=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');setCollections(saved.map(x=>x.name))}setEditor(false);setDraftMediaUris([]);await refresh()}catch{Alert.alert('Save failed','Your prompt could not be saved.')}finally{setBusy(false)}}
+ async function addCustomCategory(){const name=clean(newCategory);if(!name||!db)return;if(categories.some(x=>x.toLowerCase()===name.toLowerCase())){Alert.alert('Already exists','This category is already available.');return}try{await db.runAsync('INSERT INTO custom_categories(name) VALUES(?)',name);setCustomCategories(v=>[...v,name]);setCat(name);setNewCategory('')}catch{Alert.alert('Could not add category','Try another category name.')}}
+ async function pickMedia(kind:'images'|'videos'|'all'){const permission=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!permission.granted){Alert.alert('Permission needed','Allow photo and video access to attach media.');return}const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:kind==='all'?['images','videos']:[kind],allowsMultipleSelection:true,quality:0.85,selectionLimit:10});if(result.canceled)return;const added:Attachment[]=[];for(const asset of result.assets){try{const ext=asset.fileName?.split('.').pop()||(asset.type==='video'?'mp4':'jpg');const name=asset.fileName||`attachment-${Date.now()}-${added.length}.${ext}`;const dir=FileSystem.documentDirectory+'prompt-media/';await FileSystem.makeDirectoryAsync(dir,{intermediates:true});const dest=dir+`${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;await FileSystem.copyAsync({from:asset.uri,to:dest});added.push({uri:dest,name,type:asset.type==='video'?'video':'image'});}catch{Alert.alert('Attachment issue','One media file could not be copied into app storage.')}}setAttachments(v=>[...v,...added]);setDraftMediaUris(v=>[...v,...added.map(a=>a.uri)])}
+ async function removeAttachment(index:number){const target=attachments[index];setAttachments(v=>v.filter((_,i)=>i!==index));if(target&&draftMediaUris.includes(target.uri)){try{await FileSystem.deleteAsync(target.uri,{idempotent:true})}catch{}setDraftMediaUris(v=>v.filter(uri=>uri!==target.uri))}}
+ async function closeEditor(){if(busy)return;const drafts=[...draftMediaUris];setEditor(false);setDraftMediaUris([]);setAttachments([]);for(const uri of drafts){try{await FileSystem.deleteAsync(uri,{idempotent:true})}catch{}}}
+ async function copy(text:string){await Clipboard.setStringAsync(text);Alert.alert('Copied','Ready to paste wherever you need it.')}
+ async function openAiTarget(p:Prompt){if(!aiTarget){Alert.alert('Choose a platform','Select ChatGPT, Gemini or Google Flow first. You can still use Copy prompt without choosing a platform.');return}const urls={chatgpt:'https://chatgpt.com/',gemini:'https://gemini.google.com/app',flow:'https://labs.google/fx/tools/flow'};const labels={chatgpt:'ChatGPT',gemini:'Gemini',flow:'Google Flow (Veo video)'};try{await Clipboard.setStringAsync(p.body);await Linking.openURL(urls[aiTarget]);const media=getAttachments(p);Alert.alert(labels[aiTarget]+' opened',media.length?'Prompt copied. This prompt has '+media.length+' attachment(s); add the media manually after the platform opens.':'Prompt copied to clipboard. Paste it into the prompt box.')}catch{Alert.alert('Could not open platform','Check your internet connection and try again.')}}
+ async function openPromptComposer(p:Prompt){const names=Array.from(new Set(Array.from(p.body.matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1])));const initial:Record<string,string>={};names.forEach(n=>initial[n]='');setVariableValues(initial);setUsePrompt(p);await db?.runAsync('UPDATE prompts SET used_count=COALESCE(used_count,0)+1,last_used=CURRENT_TIMESTAMP,sync_updated_at=? WHERE id=?',new Date().toISOString(),p.id);await refresh()}
+ async function saveGeneratedPrompt(){if(!db||!usePrompt)return;if(missingVariables.length){Alert.alert('Missing values',`Please fill: ${missingVariables.join(', ')}`);return}await db.runAsync('INSERT INTO prompts(title,body,category,tags,attachments,collection) VALUES(?,?,?,?,?,?)',usePrompt.title+' (custom)',generatedPrompt,usePrompt.category,usePrompt.tags,'[]',usePrompt.collection||'');await refresh();setUsePrompt(null);Alert.alert('Saved','Your customized prompt was added to the library.')}
+ async function toggleSelection(id:number){setSelectedIds(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id])}
+ async function bulkCopy(){const chosen=prompts.filter(p=>selectedIds.includes(p.id));if(!chosen.length)return;await Clipboard.setStringAsync(chosen.map(p=>`# ${p.title}\n${p.body}`).join('\n\n---\n\n'));setSelectedIds([]);Alert.alert('Copied',`${chosen.length} prompts copied together.`)}
+ async function bulkExport(){await exportBackup('selected')}
+ async function bulkFavorite(){if(!db||!selectedIds.length)return;await db.runAsync(`UPDATE prompts SET favorite=1,sync_updated_at=? WHERE id IN (${selectedIds.map(()=>'?').join(',')})`,new Date().toISOString(),...selectedIds);setSelectedIds([]);await refresh()}
+ async function recordPromptDeletion(prompt:Prompt){if(!db)return;let deviceId=await SecureStore.getItemAsync('adnan.library.device.id');if(!deviceId){deviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',deviceId)}const originDevice=prompt.sync_origin_device||deviceId,originId=prompt.sync_origin_prompt_id||prompt.id;await db.runAsync('INSERT OR REPLACE INTO prompt_tombstones(origin_device,origin_prompt_id,deleted_at) VALUES(?,?,?)',originDevice,originId,new Date().toISOString())}
+ async function bulkDelete(){if(!db||!selectedIds.length)return;Alert.alert('Delete selected prompts?',`${selectedIds.length} prompts will be removed from this device.`,[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{const chosen=prompts.filter(p=>selectedIds.includes(p.id));for(const prompt of chosen)await recordPromptDeletion(prompt);await db.runAsync(`DELETE FROM prompt_versions WHERE prompt_id IN (${selectedIds.map(()=>'?').join(',')})`,...selectedIds);await db.runAsync(`DELETE FROM prompts WHERE id IN (${selectedIds.map(()=>'?').join(',')})`,...selectedIds);const remaining=prompts.filter(p=>!selectedIds.includes(p.id));for(const p of chosen)for(const media of getAttachments(p)){if(!remaining.some(x=>getAttachments(x).some(a=>a.uri===media.uri))){try{await FileSystem.deleteAsync(media.uri,{idempotent:true})}catch{}}}setSelectedIds([]);await refresh()}}])}
+ async function openHistory(p:Prompt){const rows=await db?.getAllAsync<PromptVersion>('SELECT * FROM prompt_versions WHERE prompt_id=? ORDER BY id DESC',p.id);setVersions(rows||[]);setDetail(null);setHistoryPrompt(p)}
+ async function restoreVersion(v:PromptVersion){if(!db||!historyPrompt)return;await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags) VALUES(?,?,?,?,?)',historyPrompt.id,historyPrompt.title,historyPrompt.body,historyPrompt.category,historyPrompt.tags||'');await db.runAsync('UPDATE prompts SET title=?,body=?,category=?,tags=?,sync_updated_at=? WHERE id=?',v.title,v.body,v.category,v.tags,new Date().toISOString(),historyPrompt.id);setHistoryPrompt(null);setDetail(null);await refresh();Alert.alert('Version restored','The selected version is now active.')}
+ async function favorite(p:Prompt){await db?.runAsync('UPDATE prompts SET favorite=?,sync_updated_at=? WHERE id=?',p.favorite?0:1,new Date().toISOString(),p.id);await refresh();if(detail)setDetail({...p,favorite:p.favorite?0:1})}
+ async function duplicate(p:Prompt){await db?.runAsync('INSERT INTO prompts(title,body,category,tags,favorite,attachments,collection) VALUES(?,?,?,?,0,?,?)',p.title+' (copy)',p.body,p.category,p.tags,p.attachments||'[]',p.collection||'');await refresh();Alert.alert('Duplicated','A copy was added to your library.')}
+ function remove(p:Prompt){Alert.alert('Delete prompt?',`“${p.title}” will be removed from this device.`,[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:async()=>{await recordPromptDeletion(p);await db?.runAsync('DELETE FROM prompt_versions WHERE prompt_id=?',p.id);await db?.runAsync('DELETE FROM prompts WHERE id=?',p.id);const otherPrompts=prompts.filter(x=>x.id!==p.id);for(const media of getAttachments(p)){if(!otherPrompts.some(x=>getAttachments(x).some(a=>a.uri===media.uri))){try{await FileSystem.deleteAsync(media.uri,{idempotent:true})}catch{}}}setDetail(null);await refresh()}}])}
+ async function exportBackup(scope:'selected'|'category'|'all'='all',categoryName?:string){
+  if(!db){Alert.alert('Please wait','Your local library is still loading.');return}
+  let chosen=scope==='selected'?prompts.filter(p=>selectedIds.includes(p.id)):scope==='category'?prompts.filter(p=>p.category===categoryName):prompts;
+  if(scope==='selected'&&!chosen.length){Alert.alert('Select prompts first','Long-press prompts, select the ones you want, then export them.');return}
+  if(scope==='category'&&!categoryName){if(category!=='All'){await exportBackup('category',category);return}Alert.alert('Choose a category first','Go to Library, select the category filter you want, then open Settings → Export backup → One category.');return}
+  const allVersions=await db.getAllAsync<PromptVersion>('SELECT * FROM prompt_versions ORDER BY id ASC');
+  const usedCategories=Array.from(new Set(chosen.map(p=>p.category)));
+  const data:any={app:'ORYN Craft',version:6,exportedAt:new Date().toISOString(),exportScope:scope,category:categoryName||null,options:{media:includeMedia,history:includeHistory},prompts:[],customCategories:customCategories.filter(name=>scope==='all'||usedCategories.includes(name)),collections:Array.from(new Set(chosen.map(p=>p.collection||'').filter(Boolean)))};
+  for(const p of chosen){
+   const media=[];
+   for(const item of (includeMedia?getAttachments(p):[])){
+    try{const info=await FileSystem.getInfoAsync(item.uri);if(info.exists){const data64=await FileSystem.readAsStringAsync(item.uri,{encoding:FileSystem.EncodingType.Base64});media.push({name:item.name,type:item.type,data:data64})}}catch{media.push({name:item.name,type:item.type,missing:true})}
+   }
+   data.prompts.push({title:p.title,body:p.body,category:p.category,tags:p.tags,favorite:p.favorite,used_count:p.used_count||0,last_used:p.last_used||null,collection:p.collection||'',attachments:media,versions:includeHistory?allVersions.filter(v=>v.prompt_id===p.id).map(({title,body,category,tags,created_at})=>({title,body,category,tags,created_at})):[]});
+  }
+  const filename='ORYN-Craft-'+(scope==='all'?'Full-Backup':scope==='category'?'Category-'+(categoryName||'Export').replace(/[^a-z0-9-_]/gi,'-'):'Selected-Prompts')+'-'+new Date().toISOString().slice(0,10)+'.json';
+  const path=(FileSystem.cacheDirectory||FileSystem.documentDirectory||'')+filename;
+  await FileSystem.writeAsStringAsync(path,JSON.stringify(data),{encoding:FileSystem.EncodingType.UTF8});
+  Alert.alert('Backup is ready',scope==='all'?'Full library and available media are included.':scope==='category'?'Selected category and its available media are included.':chosen.length+' selected prompts and their available media are included.',[{text:'Share / Download',onPress:async()=>{try{await Sharing.shareAsync(path,{mimeType:'application/json',dialogTitle:'Save or share your prompt backup'})}catch{Alert.alert('Share unavailable','The backup was created in app storage, but the share sheet could not be opened.')}}},{text:'Done',style:'cancel'}]);
+ }
+ async function chooseExportBackup(){setTransferScope(selectedIds.length?'selected':'all');setTransferCategory(category!=='All'?category:(categories.find(x=>x!=='All')||'AI'));setTransferOpen(true)}
+ async function runExport(){if(transferScope==='selected'&&!selectedIds.length){Alert.alert('Select prompts','Long-press prompts and select the ones you want to export.');return}if(transferScope==='category'&&!transferCategory){Alert.alert('Choose a category','Select a category first.');return}setTransferBusy(true);try{await exportBackup(transferScope,transferScope==='category'?transferCategory:undefined);setTransferOpen(false)}catch{Alert.alert('Export failed','Please check your available storage and try again.')}finally{setTransferBusy(false)}}
+ async function exportReadable(){const chosen=transferScope==='selected'?prompts.filter(p=>selectedIds.includes(p.id)):transferScope==='category'?prompts.filter(p=>p.category===transferCategory):prompts;if(!chosen.length){Alert.alert('Nothing to export','This selection has no prompts yet.');return}const content=chosen.map(p=>'# '+p.title+'\n\nCategory: '+p.category+'\nTags: '+(p.tags||'—')+'\n\n'+p.body).join('\n\n---\n\n');const path=(FileSystem.cacheDirectory||FileSystem.documentDirectory||'')+'ORYN-Prompts-'+transferScope+'.md';await FileSystem.writeAsStringAsync(path,content,{encoding:FileSystem.EncodingType.UTF8});setTransferOpen(false);try{await Sharing.shareAsync(path,{mimeType:'text/markdown',dialogTitle:'Share readable prompts'})}catch{Alert.alert('Export ready','Your Markdown file has been prepared.')}}
+
+ async function importBackup(){if(!db){Alert.alert('Please wait','Your library is still loading.');return}try{const picked=await DocumentPicker.getDocumentAsync({type:['application/json','text/json','public.json'],copyToCacheDirectory:true,multiple:false});if(picked.canceled||!picked.assets?.[0])return;const raw=await FileSystem.readAsStringAsync(picked.assets[0].uri,{encoding:FileSystem.EncodingType.UTF8});const parsed=JSON.parse(raw);const items=Array.isArray(parsed)?parsed:parsed.prompts;if(!Array.isArray(items))throw new Error('Invalid backup');const valid=items.filter((p:any)=>p&&typeof p.title==='string'&&typeof p.body==='string');if(!valid.length)throw new Error('No prompts');const existing=new Set(prompts.map(p=>(p.title+'|'+p.body+'|'+p.category).toLowerCase()));const duplicates=valid.filter((p:any)=>existing.has((p.title+'|'+p.body+'|'+(p.category||'Other')).toLowerCase())).length;setImportCandidate(parsed);setImportFileName(picked.assets[0].name||'Prompt backup.json');setImportDuplicateCount(duplicates)}catch{Alert.alert('Backup not recognized','Choose a valid ORYN Craft JSON backup or a compatible older library backup. Your current library was not changed.')}}
+ async function applyImport(skipDuplicates:boolean){if(!db||!importCandidate)return;setTransferBusy(true);try{const parsed=importCandidate,items=Array.isArray(parsed)?parsed:parsed.prompts;let added=0,restoredMedia=0,skipped=0;const mediaDir=(FileSystem.documentDirectory||'')+'prompt-media/';await FileSystem.makeDirectoryAsync(mediaDir,{intermediates:true});const existing=new Set(prompts.map(p=>(p.title+'|'+p.body+'|'+p.category).toLowerCase()));for(const p of items){if(typeof p?.title!=='string'||typeof p?.body!=='string')continue;const identity=(p.title+'|'+p.body+'|'+(p.category||'Other')).toLowerCase();if(skipDuplicates&&existing.has(identity)){skipped++;continue}const restored:Attachment[]=[];if(Array.isArray(p.attachments))for(let index=0;index<p.attachments.length;index++){const item=p.attachments[index];if(!item||typeof item.data!=='string'||!item.data)continue;try{const safeName=(typeof item.name==='string'?item.name:'attachment-'+index).replace(/[^a-z0-9._-]/gi,'_');const ext=safeName.includes('.')?safeName.split('.').pop():'bin';const uri=mediaDir+Date.now()+'-'+Math.random().toString(36).slice(2)+'.'+ext;await FileSystem.writeAsStringAsync(uri,item.data,{encoding:FileSystem.EncodingType.Base64});restored.push({uri,name:safeName,type:item.type==='video'?'video':'image'});restoredMedia++}catch{}}const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,favorite,attachments,used_count,last_used,collection) VALUES(?,?,?,?,?,?,?,?,?)',p.title,p.body,p.category||'Other',p.tags||'',p.favorite?1:0,JSON.stringify(restored),Number.isFinite(p.used_count)?Math.max(0,Math.floor(p.used_count)):0,typeof p.last_used==='string'?p.last_used:null,typeof p.collection==='string'?p.collection:'');if(typeof p.collection==='string'&&clean(p.collection))await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',clean(p.collection));if(inserted.lastInsertRowId&&Array.isArray(p.versions))for(const v of p.versions){if(typeof v?.title==='string'&&typeof v?.body==='string')await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',inserted.lastInsertRowId,v.title,v.body,v.category||'Other',v.tags||'',typeof v.created_at==='string'?v.created_at:new Date().toISOString())}added++;existing.add(identity)}if(Array.isArray(parsed.customCategories))for(const name of parsed.customCategories)if(typeof name==='string'&&clean(name))await db.runAsync('INSERT OR IGNORE INTO custom_categories(name) VALUES(?)',clean(name));if(Array.isArray(parsed.collections))for(const name of parsed.collections)if(typeof name==='string'&&clean(name))await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',clean(name));const saved=await db.getAllAsync<{name:string}>('SELECT name FROM custom_categories ORDER BY name COLLATE NOCASE');setCustomCategories(saved.map(x=>x.name));const savedCollections=await db.getAllAsync<{name:string}>('SELECT name FROM collections ORDER BY name COLLATE NOCASE');setCollections(savedCollections.map(x=>x.name));setImportCandidate(null);setSelectedIds([]);await refresh();Alert.alert('Import complete',added+' prompts added · '+skipped+' duplicates skipped · '+restoredMedia+' media files restored.')}catch{Alert.alert('Import failed','Some backup data could not be restored. Your existing library was not deleted.')}finally{setTransferBusy(false)}}
 
  const templates=[{name:'Role + goal',body:'Act as a {{role}}. Your goal is to {{goal}}. Ask clarifying questions when necessary.'},{name:'Step-by-step plan',body:'Create a practical step-by-step plan for {{task}}. Include milestones, dependencies, risks, and a definition of done.'},{name:'Improve this prompt',body:'Improve the following prompt for clarity, precision, and reliable output. Preserve its intent and explain the key improvements:\n\n{{prompt}}'}];
  function insertTemplate(t:{name:string;body:string}){setEditing(null);setTitle(t.name);setBody(t.body);setCat('AI');setTags('template');setAttachments([]);setDraftMediaUris([]);setCollectionName('');setTab('library');setEditor(true)}

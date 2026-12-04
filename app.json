@@ -6,7 +6,6 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": "adnanprompts",
-    "newArchEnabled": true,
     "android": {
       "package": "com.adnan.promptlibrary",
       "versionCode": 4,

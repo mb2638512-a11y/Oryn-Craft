@@ -11,7 +11,7 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Attach multiple images and videos to a prompt
 - Selected media is copied into the app's private document storage, so it survives app restarts
 - Image previews and video attachment indicators in prompt details
-- One-tap copy, copy with title, and interactive "Use prompt" workflow
+- One-tap copy, copy with title, copy as Markdown, native share sheet, and interactive "Use prompt" workflow
 - Fill `{{variables}}` with values, preview the completed prompt, copy it or save it as a customized prompt
 - Local usage tracking so frequently used prompts can be sorted to the top
 - Starter templates and JSON backup export/import

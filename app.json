@@ -2,15 +2,19 @@
   "expo": {
     "name": "Adnan Prompt Library",
     "slug": "adnan-prompt-library",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": "adnanprompts",
     "newArchEnabled": true,
     "android": {
       "package": "com.adnan.promptlibrary",
-      "versionCode": 2,
-      "edgeToEdgeEnabled": true
+      "versionCode": 3,
+      "edgeToEdgeEnabled": true,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#080A12"
+      }
     },
     "plugins": [
       "expo-sqlite",
@@ -22,6 +26,7 @@
           "microphonePermission": false
         }
       ]
-    ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }

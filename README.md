@@ -21,17 +21,19 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 ## Backup, selective export and phone-to-phone restore
 - A visual Export Library flow offers selected prompts, one category, or the entire library.
 - Choose whether to include image/video attachments and prompt version history. Media-inclusive backups can be large.
-- Create a portable JSON backup and use the Android share sheet to save it or send it to another device.
+- Create a portable, versioned ORYN Craft JSON backup with an export ID, app/package metadata, prompt/media/version counts and export options; use the Android share sheet to save it or send it to another device.
 - Export a readable Markdown file when you only need prompt text for notes or sharing.
-- Import opens a preview before changing the library, showing prompt count and possible duplicates.
+- Import validates the selected JSON structure and prompt fields, then opens a preview before changing the library. Duplicate detection includes duplicates within the incoming file as well as prompts already on this phone.
 - Choose to skip matching duplicates or import everything. Matching uses title, body, and category.
-- Import restores prompt content, available media, categories, collections, usage metadata, and version history.
-- Older JSON prompt backups remain supported. Imported data is added; existing library content is not automatically erased.
-- Keep enough free storage for media-heavy backups and transfer them using a trusted method.
+- Import restores prompt content, available media, categories, collections, usage metadata, and version history inside a SQLite transaction. Invalid records and unavailable media are reported; the current library is never cleared.
+- Older JSON prompt backups remain supported. Imported data is additive; existing library content is not automatically erased. Duplicate skipping is the safe default.
+- Keep enough free storage for media-heavy backups and transfer them using a trusted method. Export reports media files that were missing from local storage.
 
 
 ## Library Connect (AlterSend P2P)
-- Connect two Android phones using a temporary 64-character join code or QR; pair trusted devices with an explicit approval prompt and manage/forget paired devices.\n- Share a snapshot of the full library or the prompts currently selected in the Library.\n- Choose whether to include image/video attachments and version history, and whether the recipient may import prompts.\n- Receive a snapshot into a separate preview; select one, several, or all prompts to import into the recipient's own SQLite library.\n- Duplicate handling supports skip or import anyway. Imported media is copied into the recipient's private storage.\n- The transport uses the pinned AlterSend Bare worklet, Hyperswarm discovery and Noise-encrypted peer connections. Direct connectivity depends on network/NAT conditions; relay fallback is not enabled by default.\n- This is snapshot-based sharing, not continuous live sync. In-app view-only hides import actions but cannot prevent copying or screenshots of data already delivered to a device.\n\n## Android install and updates
+- Connect two Android phones using a temporary 64-character join code or QR; pair trusted devices with an explicit approval prompt and manage/forget paired devices.\n- Share a snapshot of the full library or the prompts currently selected in the Library.\n- Choose whether to include image/video attachments and version history, and whether the recipient may import prompts.\n- Receive a snapshot into a separate preview; select one, several, or all prompts to import into the recipient's own SQLite library.\n- Duplicate handling supports skip or import anyway. Imported media is copied into the recipient's private storage.\n- The transport uses the pinned AlterSend Bare worklet, Hyperswarm discovery and Noise-encrypted peer connections. Direct connectivity depends on network/NAT conditions; relay fallback is not enabled by default.\n- Incoming offers show file names and approximate total size before receipt; received library manifests are validated before the import review screen opens.
+- Send preflight checks selected files still exist, are regular files, and do not contain duplicate names before offering them to the peer.
+- This is snapshot-based sharing, not continuous live sync. The current AlterSend integration does not expose the authenticated message/event channel required for real-time library streams. Stream policy code is not a live stream transport. In-app view-only hides import actions but cannot prevent copying or screenshots of data already delivered to a device.\n\n## Android install and updates
 Open **Settings → App updates → Check for updates** to reach the latest GitHub Release, then install its APK. Android replaces the installed app in place when the package ID and signing certificate match and the new `versionCode` is higher. This preserves app-private data; it does not require manual uninstall/reinstall.
 
 For reliable in-place updates, the release workflow requires a persistent signing keystore:

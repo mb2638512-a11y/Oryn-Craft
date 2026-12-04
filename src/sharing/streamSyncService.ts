@@ -32,7 +32,7 @@ export async function syncLibraryWithTrustedPeer(
   async authenticatePeer(candidate){
    if(!candidate.paired||candidate.deviceId!==remoteDeviceId)return false;
    const member=await db.getFirstAsync<{status:string;peer_public_key:string}>(
-    'SELECT status,peer_public_key FROM stream_lab_memberships WHERE lab_id=? AND remote_device_id=? AND peer_public_key=? AND status=? LIMIT 1',
+    'SELECT status,peer_public_key FROM stream_lab_memberships WHERE lab_id=? AND remote_device_id=? AND peer_public_key=? AND status=? AND role=\'owner\' LIMIT 1',
     streamId,remoteDeviceId,peerKey.toLowerCase(),'active');
    return !!member;
   },

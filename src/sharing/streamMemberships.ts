@@ -68,3 +68,11 @@ export async function listStreamLabMemberships(db: SQLite.SQLiteDatabase): Promi
   const rows=await db.getAllAsync<Row>('SELECT * FROM stream_lab_memberships ORDER BY updated_at DESC');
   return rows.map(map);
 }
+
+export async function revokeStreamLabMembership(db: SQLite.SQLiteDatabase, labId: string, remoteDeviceId: string, peerKey: string): Promise<void> {
+  await ensureStreamMembershipSchema(db);
+  await db.runAsync(
+    "UPDATE stream_lab_memberships SET status='revoked',updated_at=? WHERE lab_id=? AND remote_device_id=? AND peer_public_key=?",
+    new Date().toISOString(),labId,remoteDeviceId,peerKey.toLowerCase(),
+  );
+}

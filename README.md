@@ -1,4 +1,4 @@
-# Adnan Prompt Library
+# Elaris
 
 A premium, offline-first Android prompt manager. Prompts, custom categories and selected media are stored on the device. No account or cloud backend is required.
 

@@ -63,7 +63,7 @@ export async function updateStreamLab(db:SQLite.SQLiteDatabase,id:string,input:{
   if(scopeChanged){
    await db.runAsync('DELETE FROM stream_change_journal_v2 WHERE stream_id=?',id);
    await db.runAsync('DELETE FROM stream_peer_cursors WHERE stream_id=?',id);
-   await db.runAsync('DELETE FROM stream_lab_seed_state WHERE stream_id=?',id);
+   await db.runAsync('DELETE FROM stream_lab_seed_state WHERE stream_id=?',id);\n   await db.runAsync('DELETE FROM stream_lab_prompt_membership WHERE stream_id=?',id);
   }
   await db.runAsync('UPDATE stream_labs SET name=?,description=?,scope_kind=?,scope_value=?,updated_at=? WHERE id=?',name,description,scopeKind,scopeValue,new Date().toISOString(),id);
  });
@@ -71,6 +71,6 @@ export async function updateStreamLab(db:SQLite.SQLiteDatabase,id:string,input:{
 export async function deleteStreamLab(db:SQLite.SQLiteDatabase,id:string):Promise<void>{
  await db.withTransactionAsync(async()=>{
   await db.runAsync('DELETE FROM stream_lab_memberships WHERE lab_id=?',id);
-  await db.runAsync('DELETE FROM stream_labs WHERE id=?',id);
+  await db.runAsync('DELETE FROM stream_change_journal_v2 WHERE stream_id=?',id);\n  await db.runAsync('DELETE FROM stream_peer_cursors WHERE stream_id=?',id);\n  await db.runAsync('DELETE FROM stream_lab_seed_state WHERE stream_id=?',id);\n  await db.runAsync('DELETE FROM stream_lab_prompt_membership WHERE stream_id=?',id);\n  await db.runAsync('DELETE FROM stream_labs WHERE id=?',id);
  });
 }

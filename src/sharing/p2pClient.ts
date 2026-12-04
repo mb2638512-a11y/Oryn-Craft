@@ -141,10 +141,83 @@ class LibraryP2PClient {
     return result.acceptedFiles;
   }
 
+  private workspaceRoot(): string {
+    const root = FileSystem.documentDirectory;
+    if (!root) throw new Error('App document storage is unavailable.');
+    return root + 'Adnan Workspace/';
+  }
+
+  async ensureWorkspace(): Promise<void> {
+    const root = this.workspaceRoot();
+    const folders = ['Inbox', 'Documents', 'Images', 'Videos', 'Audio', 'Archives', 'Code', 'Projects', 'Backups', 'Exports', 'Other', 'Library Transfers'];
+    await ensureDirectory(root);
+    for (const folder of folders) await ensureDirectory(root + folder + '/');
+  }
+
+  private workspaceFolderFor(name: string): string {
+    const extension = name.includes('.') ? name.split('.').pop()?.toLowerCase() || '' : '';
+    if (['jpg','jpeg','png','gif','webp','heic','heif','bmp','svg','tif','tiff','avif'].includes(extension)) return 'Images';
+    if (['mp4','m4v','mov','mkv','webm','avi','3gp','mpeg','mpg'].includes(extension)) return 'Videos';
+    if (['mp3','wav','m4a','aac','ogg','flac','opus','wma'].includes(extension)) return 'Audio';
+    if (['pdf','doc','docx','odt','rtf','txt','md','csv','xls','xlsx','ppt','pptx','epub'].includes(extension)) return 'Documents';
+    if (['zip','rar','7z','tar','gz','bz2','xz'].includes(extension)) return 'Archives';
+    if (['js','jsx','ts','tsx','py','java','kt','kts','html','htm','css','scss','json','xml','yaml','yml','toml','sql','go','rs','c','cpp','h','hpp','sh','bat','ps1','ipynb'].includes(extension)) return 'Code';
+    return 'Other';
+  }
+
+  async listWorkspaceFiles(): Promise<Array<{ name: string; uri: string; size: number; folder: string }>> {
+    await this.ensureWorkspace();
+    const root = this.workspaceRoot();
+    const folders = ['Inbox', 'Documents', 'Images', 'Videos', 'Audio', 'Archives', 'Code', 'Projects', 'Backups', 'Exports', 'Other', 'Library Transfers'];
+    const entries: Array<{ name: string; uri: string; size: number; folder: string }> = [];
+    for (const folder of folders) {
+      const dir = root + folder + '/';
+      const names = await FileSystem.readDirectoryAsync(dir).catch(() => []);
+      for (const name of names) {
+        const uri = dir + name;
+        const info = await FileSystem.getInfoAsync(uri);
+        if (info.exists && !info.isDirectory) entries.push({ name, uri, size: info.size || 0, folder });
+      }
+    }
+    return entries.sort((a, b) => b.name.localeCompare(a.name));
+  }
+
   async downloadFiles(
     transferId: string,
     files: Array<{ fileId: string; name: string; size: number }>,
+    destination: 'library' | 'workspace' = 'library',
   ): Promise<Array<{ fileName: string; ok: boolean; savedTo?: string; message?: string }>> {
+    const client = await this.getClient();
+    await this.ensureWorkspace();
+    const root = this.workspaceRoot();
+    const offeredNames = new Set<string>();
+    let offeredBytes = 0;
+    const downloadItems = [];
+    for (const file of files) {
+      if (!file.fileId || !file.name || !Number.isSafeInteger(file.size) || file.size < 0) throw new Error('The peer offered invalid file metadata.');
+      offeredBytes += file.size;
+      if (!Number.isSafeInteger(offeredBytes)) throw new Error('The total transfer size exceeds this device/runtime safe integer range.');
+      const originalName = file.name.split(/[\\\\/]/).pop() || 'received-file';
+      const cleaned = originalName.replace(/[<>:\"/\\\\|?*\\u0000-\\u001F]/g, '_').replace(/^\\.+/, '').trim().slice(0, 180) || 'received-file';
+      const folder = destination === 'library' ? 'Library Transfers' : this.workspaceFolderFor(cleaned);
+      const directory = root + folder + '/';
+      await ensureDirectory(directory);
+      const dot = cleaned.lastIndexOf('.');
+      const base = dot > 0 ? cleaned.slice(0, dot) : cleaned;
+      const extension = dot > 0 ? cleaned.slice(dot) : '';
+      let safeName = cleaned;
+      let suffix = 2;
+      while (offeredNames.has(folder + '/' + safeName) || (await FileSystem.getInfoAsync(directory + safeName)).exists) {
+        safeName = (base.slice(0, Math.max(1, 170 - String(suffix).length)) + ' (' + suffix++ + ')' + extension).slice(0, 180);
+      }
+      offeredNames.add(folder + '/' + safeName);
+      downloadItems.push({ transferId, fileId: file.fileId, name: safeName, size: file.size, path: nativePath(directory + safeName), targetDir: nativePath(directory), overwrite: false });
+    }
+    const result = await client.downloadFiles(downloadItems);
+    return result.files;
+  }
+
+  async hostPairing(): Promise<string> {
     const client = await this.getClient();
     const documentRoot = FileSystem.documentDirectory;
     if (!documentRoot) throw new Error('App document storage is unavailable.');

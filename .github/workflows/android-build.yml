@@ -55,6 +55,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: oryn-craft-v1.0.5-release-apk
-          path: output/ORYN-Craft-v1.0.4.apk
+          path: output/ORYN-Craft-v1.0.5.apk
           if-no-files-found: error
           retention-days: 30

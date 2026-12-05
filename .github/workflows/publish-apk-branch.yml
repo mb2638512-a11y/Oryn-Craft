@@ -1,0 +1,55 @@
+name: Publish verified ORYN Craft APK to download branch
+
+on:
+  push:
+    branches:
+      - release/oryn-craft-v1.0.6-arm64-download
+    paths:
+      - .github/workflows/publish-apk-branch.yml
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout download branch
+        uses: actions/checkout@v4
+        with:
+          ref: release/oryn-craft-v1.0.6-arm64-download
+
+      - name: Download verified build artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p downloads
+          curl --fail --location --retry 3 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15944203793/zip" \
+            --output downloads/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.zip
+          unzip -t downloads/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.zip
+          unzip -Z1 downloads/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.zip | grep -E '\.apk$'
+          test "$(stat -c%s downloads/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.zip)" -lt 100000000
+
+      - name: Add build notes
+        run: |
+          cat > downloads/README.txt <<'EOF'
+          ORYN Craft v1.0.6 — Android 10+ ARM64
+          Verified GitHub Actions artifact, run 47547423182.
+          The ZIP contains ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk.
+          Extract the ZIP before installing the APK.
+          APK signature, package name, Android compatibility, and embedded React Native JS bundle passed CI verification.
+          EOF
+
+      - name: Commit downloadable build to this branch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads/
+          git commit -m "Add verified ORYN Craft v1.0.6 ARM64 APK download"
+          git push origin HEAD:release/oryn-craft-v1.0.6-arm64-download

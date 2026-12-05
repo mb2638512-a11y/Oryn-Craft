@@ -46,6 +46,7 @@ export default function App(){
  const [title,setTitle]=useState(''),[body,setBody]=useState(''),[cat,setCat]=useState('AI'),[tags,setTags]=useState(''),[attachments,setAttachments]=useState<Attachment[]>([]),[draftMediaUris,setDraftMediaUris]=useState<string[]>([]),[newCategory,setNewCategory]=useState(''),[collectionName,setCollectionName]=useState('');
  const [createStep,setCreateStep]=useState(0);
  const [draftId,setDraftId]=useState<string|null>(null),[drafts,setDrafts]=useState<Array<{id:string;title:string;body:string;category:string;tags:string;attachments:string;collection:string;source_prompt_id:number|null;updated_at:string}>>([]);
+ const [draftStatus,setDraftStatus]=useState('Not saved yet');
  const [tagFilter,setTagFilter]=useState(''),[busy,setBusy]=useState(false),[selectedIds,setSelectedIds]=useState<number[]>([]),[historyPrompt,setHistoryPrompt]=useState<Prompt|null>(null),[versions,setVersions]=useState<PromptVersion[]>([]),[selectedMedia,setSelectedMedia]=useState<Attachment|null>(null);
  const [usePrompt,setUsePrompt]=useState<Prompt|null>(null),[variableValues,setVariableValues]=useState<Record<string,string>>({});
  const [aiTarget,setAiTarget]=useState<'chatgpt'|'gemini'|'flow'|null>(null);
@@ -436,21 +437,21 @@ export default function App(){
  const totalFav=prompts.filter(p=>p.favorite===1).length;
  const hasActiveFilters=!!query||category!=='All'||collectionFilter!=='All'||quickFilter!=='all'||!!tagFilter||sort!=='newest';
  function clearLibraryFilters(){setQuery('');setCategory('All');setCollectionFilter('All');setQuickFilter('all');setTagFilter('');setSort('newest')}
- function openNew(){setCreateStep(0);setDraftId(null);void refreshDrafts();setEditing(null);setTitle('');setBody('');setCat(category==='All'?'AI':category);setTags('');setAttachments([]);setDraftMediaUris([]);setNewCategory('');setCollectionName(collectionFilter==='All'?'':collectionFilter);setEditor(true)}
+ function openNew(){setCreateStep(0);setDraftId(null);setDraftStatus('Not saved yet');void refreshDrafts();setEditing(null);setTitle('');setBody('');setCat(category==='All'?'AI':category);setTags('');setAttachments([]);setDraftMediaUris([]);setNewCategory('');setCollectionName(collectionFilter==='All'?'':collectionFilter);setEditor(true)}
  function openEdit(p:Prompt){setCreateStep(0);setDraftId(null);setEditing(p);setTitle(p.title);setBody(p.body);setCat(p.category);setTags(p.tags||'');setAttachments(getAttachments(p));setDraftMediaUris([]);setNewCategory('');setCollectionName(p.collection||'');setDetail(null);setEditor(true)}
  async function refreshDrafts(){if(db)setDrafts(await db.getAllAsync<any>('SELECT * FROM prompt_drafts ORDER BY updated_at DESC'))}
  async function saveDraft(closeAfter=false){
   if(!db)return;
   if(!clean(title)&&!clean(body)&&!attachments.length&&!editing)return;
-  const id=draftId||Crypto.randomUUID(),stamp=new Date().toISOString();
+  const id=draftId||Crypto.randomUUID(),stamp=new Date().toISOString();setDraftStatus('Saving…');
   try{
    await db.runAsync('INSERT INTO prompt_drafts(id,title,body,category,tags,attachments,collection,source_prompt_id,updated_at) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,body=excluded.body,category=excluded.category,tags=excluded.tags,attachments=excluded.attachments,collection=excluded.collection,source_prompt_id=excluded.source_prompt_id,updated_at=excluded.updated_at',id,title,body,cat,tags,JSON.stringify(attachments),collectionName,editing?.id||null,stamp);
-   setDraftId(id);await refreshDrafts();
+   setDraftId(id);await refreshDrafts();setDraftStatus('Saved on this device');
    if(closeAfter){setEditor(false);setDraftMediaUris([]);setAttachments([]);setEditing(null);setDraftId(null);}
-  }catch{Alert.alert('Draft not saved','ORYN could not save this draft. Please try again.')}
+  }catch{setDraftStatus('Save failed');Alert.alert('Draft not saved','ORYN could not save this draft. Please try again.')}
  }
  async function resumeDraft(d:any){
-  setDraftId(d.id);setTitle(d.title||'');setBody(d.body||'');setCat(d.category||'AI');setTags(d.tags||'');setCollectionName(d.collection||'');
+  setDraftId(d.id);setDraftStatus('Saved draft · ready to continue');setTitle(d.title||'');setBody(d.body||'');setCat(d.category||'AI');setTags(d.tags||'');setCollectionName(d.collection||'');
   try{setAttachments(JSON.parse(d.attachments||'[]'))}catch{setAttachments([])}
   setDraftMediaUris([]);setEditing(d.source_prompt_id?prompts.find(p=>p.id===d.source_prompt_id)||null:null);setCreateStep(0);setEditor(true);
  }

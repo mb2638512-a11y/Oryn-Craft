@@ -758,12 +758,14 @@ const visibleTemplates=templates.filter(t=>(templateCategory==='All'||t.category
    let localDeviceId=await SecureStore.getItemAsync('adnan.library.device.id');
    if(!localDeviceId){localDeviceId=Crypto.randomUUID();await SecureStore.setItemAsync('adnan.library.device.id',localDeviceId);}
    const peerKey=String(device.remoteDevicePubkey||'').toLowerCase();
-   const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,(target,id,payload)=>libraryP2P.sendStreamMessage(target,id,payload));
-   const existingMemberships=await listStreamLabMemberships(db);let topic=existingMemberships.find(item=>item.labId===lab.id&&item.topic)?.topic||'';if(!topic)topic=await libraryP2P.createShareCode();else await libraryP2P.connectWithCode(topic);
+   if(!/^[0-9a-f]{64}$/.test(peerKey))throw new Error('This trusted device has an invalid identity. Refresh the device list and try again.');
+   if(!libraryP2P.isPeerConnected(peerKey)&&!isNearbyPeerConnected(peerKey))throw new Error('Connect to this trusted phone first. Open Share on one phone and Join on the other, then send the Stream Lab invitation again.');
+   const remoteDeviceId=await exchangeStreamIdentity(peerKey,localDeviceId,sendStreamPayload);
+   const existingMemberships=await listStreamLabMemberships(db);let topic=existingMemberships.find(item=>item.labId===lab.id&&item.peerPublicKey===peerKey&&item.topic)?.topic||'';if(!topic)topic=await libraryP2P.createShareCode();
    await seedStreamLabSnapshot(db,localDeviceId,lab);
    const requestId=Crypto.randomUUID();
    await saveOutgoingStreamInvite(db,lab,localDeviceId,remoteDeviceId,peerKey,topic);
-   const sent=await libraryP2P.sendStreamMessage(peerKey,requestId,JSON.stringify({kind:'stream-invite',requestId,lab:{id:lab.id,name:lab.name,description:lab.description,scopeKind:lab.scopeKind,scopeValue:lab.scopeValue},ownerDeviceId:localDeviceId,topic}));
+   const sent=await sendStreamPayload(peerKey,requestId,JSON.stringify({kind:'stream-invite',requestId,lab:{id:lab.id,name:lab.name,description:lab.description,scopeKind:lab.scopeKind,scopeValue:lab.scopeValue},ownerDeviceId:localDeviceId,topic}));
    if(!sent)throw new Error('Phone is not connected. Invitation remains pending; reconnect and send again.');
    setStreamMemberships(await listStreamLabMemberships(db));
    setStreamSyncStatus('Invitation sent to '+(device.displayName||'trusted phone'));
@@ -831,7 +833,7 @@ async function saveStreamLab(){if(!db)return;const name=streamLabName.trim(),des
    <View style={s.modalHead}><View><Text style={s.modalEyebrow}>ALTERSEND-POWERED P2P</Text><Text style={s.modalTitle}>Library Connect</Text></View><Pressable onPress={()=>setConnectOpen(false)} style={s.closeBtn} accessibilityRole="button"><Text style={s.closeTxt}>×</Text></Pressable></View>
    <Text style={s.connectStatus}>{p2pStatus}</Text>
    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{flexDirection:'row',gap:8,paddingVertical:3}} style={{marginVertical:12}}>
-    {([{id:'share',label:'Share'},{id:'join',label:'Join'},{id:'devices',label:'Trusted devices'},{id:'files',label:'Phone files'},{id:'streams',label:'Stream Lab'}] as const).map(item=><Pressable key={item.id} onPress={()=>setConnectMode(item.id)} accessibilityRole="button" accessibilityLabel={'Open '+item.label} accessibilityState={{selected:connectMode===item.id}} style={[s.connectTab,connectMode===item.id&&s.connectTabActive,{minWidth:item.id==='devices'?112:88}]}><Text style={[s.connectTabText,connectMode===item.id&&s.connectTabTextActive]}>{item.label}</Text></Pressable>)}
+    {([{id:'share',label:'Share'},{id:'join',label:'Join'},{id:'devices',label:'Trusted devices'},{id:'files',label:'Phone files'},{id:'streams',label:'Stream Lab'}] as const).map(item=><Pressable key={item.id} onPress={()=>{setConnectMode(item.id);if(item.id==='devices')void loadRelaySettings()}} accessibilityRole="button" accessibilityLabel={'Open '+item.label} accessibilityState={{selected:connectMode===item.id}} style={[s.connectTab,connectMode===item.id&&s.connectTabActive,{minWidth:item.id==='devices'?112:88}]}><Text style={[s.connectTabText,connectMode===item.id&&s.connectTabTextActive]}>{item.label}</Text></Pressable>)}
    </ScrollView>
    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{maxHeight:'72%'}}>
    {connectMode==='share'?<>

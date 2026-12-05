@@ -31,7 +31,8 @@ function OrynMark({size=44}:{size?:number}){return <Svg width={size} height={siz
 function MediaViewer({media,onClose}:{media:Attachment|null;onClose:()=>void}){const player=useVideoPlayer(null);useEffect(()=>{let active=true;if(media?.type==='video'){player.replaceAsync(media.uri).then(()=>{if(active)player.play()}).catch(()=>{})}else{player.pause()}return()=>{active=false;player.pause()}},[media?.uri,media?.type,player]);return <Modal visible={!!media} animationType="fade" transparent onRequestClose={onClose}><View style={s.viewerShade}><View style={s.viewerHeader}><Text style={s.viewerTitle} numberOfLines={1}>{media?.name||'Attachment'}</Text><Pressable onPress={onClose} style={s.closeBtn}><Text style={s.closeTxt}>×</Text></Pressable></View>{media?.type==='image'?<Image source={{uri:media.uri}} style={s.viewerImage} resizeMode="contain"/>:media?.type==='video'?<VideoView player={player} style={s.viewerVideo} nativeControls fullscreenOptions={{enable:true}} contentFit="contain"/>:null}</View></Modal>}
 const defaultCategories=['All','Coding','AI','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
 const C={bg:'#080A12',panel:'#111522',panel2:'#171C2B',line:'#252B3D',text:'#F5F4FB',muted:'#9299AD',purple:'#9B82FF',purple2:'#7157E8',green:'#6BE0B2',gold:'#EACB80',red:'#F28B91'};
-const isAndroid9Lite=Platform.OS==='android'&&Number(Platform.Version)<29;\nconst clean=(v:string)=>v.trim();
+const isAndroid9Lite=Platform.OS==='android'&&Number(Platform.Version)<29;
+const clean=(v:string)=>v.trim();
 const parseTags=(v:string)=>v.split(',').map(x=>x.trim()).filter(Boolean);
 
 export default function App(){

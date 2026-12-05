@@ -610,6 +610,7 @@ async function applyImport(skipDuplicates:boolean){
    let added=0,restoredMedia=0,skipped=0,invalid=0,missingMedia=0,restoredVersions=0;let restoredCoverUri='';
    await db.withTransactionAsync(async()=>{
     for(const p of items){
+     restoredCoverUri='';
      if(!p||typeof p.title!=='string'||typeof p.body!=='string'||!p.title.trim()||p.title.length>500||p.body.length>200000||p.category!=null&&(typeof p.category!=='string'||p.category.length>80)||p.collection!=null&&(typeof p.collection!=='string'||p.collection.length>120)||p.negative_prompt!=null&&(typeof p.negative_prompt!=='string'||p.negative_prompt.length>200000)||p.tags!=null&&!(typeof p.tags==='string'&&p.tags.length<=4000||Array.isArray(p.tags)&&p.tags.length<=100&&p.tags.every((tag:any)=>typeof tag==='string'&&tag.length<=200))){invalid++;continue}
      const identity=identityOf(p);
      if(skipDuplicates&&existing.has(identity)){skipped++;continue}

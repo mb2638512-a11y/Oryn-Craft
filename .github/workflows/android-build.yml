@@ -59,10 +59,27 @@ jobs:
           unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           mkdir -p output
           cp "$APK" output/ORYN-Craft-v1.0.6-universal.apk
+      - name: Build optimized Android App Bundle for Play Store delivery
+        working-directory: android
+        run: ./gradlew bundleRelease --no-daemon
+      - name: Verify Android App Bundle output
+        run: |
+          set -euo pipefail
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
+          test -s "$AAB"
+          mkdir -p output
+          cp "$AAB" output/ORYN-Craft-v1.0.6-play-store.aab
       - name: Upload installable universal APK
         uses: actions/upload-artifact@v4
         with:
           name: oryn-craft-v1.0.6-universal-release
           path: output/ORYN-Craft-v1.0.6-universal.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Upload optimized Play Store App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: oryn-craft-v1.0.6-play-store-aab
+          path: output/ORYN-Craft-v1.0.6-play-store.aab
           if-no-files-found: error
           retention-days: 30

@@ -7,10 +7,10 @@ permissions:
   contents: read
 concurrency:
   group: oryn-android-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   android9-lite:
-    name: Android 9 Lite APK (Nearby sharing)
+    name: Android 9 Lite APK (local-only)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

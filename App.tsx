@@ -607,7 +607,7 @@ async function applyImport(skipDuplicates:boolean){
    await FileSystem.makeDirectoryAsync(mediaDir,{intermediates:true});
    const identityOf=(p:any)=>(String(p.title||'').trim()+'|'+String(p.body||'')+'|'+String(p.category||'Other')).toLocaleLowerCase();
    const existing=new Set(prompts.map(p=>identityOf(p)));
-   let added=0,restoredMedia=0,skipped=0,invalid=0,missingMedia=0,restoredVersions=0;
+   let added=0,restoredMedia=0,skipped=0,invalid=0,missingMedia=0,restoredVersions=0;let restoredCoverUri='';
    await db.withTransactionAsync(async()=>{
     for(const p of items){
      if(!p||typeof p.title!=='string'||typeof p.body!=='string'||!p.title.trim()||p.title.length>500||p.body.length>200000||p.category!=null&&(typeof p.category!=='string'||p.category.length>80)||p.collection!=null&&(typeof p.collection!=='string'||p.collection.length>120)||p.negative_prompt!=null&&(typeof p.negative_prompt!=='string'||p.negative_prompt.length>200000)||p.tags!=null&&!(typeof p.tags==='string'&&p.tags.length<=4000||Array.isArray(p.tags)&&p.tags.length<=100&&p.tags.every((tag:any)=>typeof tag==='string'&&tag.length<=200))){invalid++;continue}
@@ -623,14 +623,14 @@ async function applyImport(skipDuplicates:boolean){
        const ext=safeName.includes('.')?safeName.split('.').pop():'bin';
        const uri=mediaDir+Crypto.randomUUID()+'.'+(ext||'bin');
        await FileSystem.writeAsStringAsync(uri,item.data,{encoding:FileSystem.EncodingType.Base64});
-       createdMedia.push(uri);restoredMediaChars+=item.data.length;restored.push({uri,name:safeName,type:item.type==='video'?'video':'image'});restoredMedia++;
+       createdMedia.push(uri);restoredMediaChars+=item.data.length;restored.push({uri,name:safeName,type:item.type==='video'?'video':'image'});if(index===p.coverIndex&&item.type!=='video')restoredCoverUri=uri;restoredMedia++;
       }catch{missingMedia++}
      }
      if(Array.isArray(p.attachments)&&p.attachments.length>10)missingMedia+=p.attachments.length-10;
      const categoryName=clean(typeof p.category==='string'?p.category:'Other')||'Other';
      const collectionName=clean(typeof p.collection==='string'?p.collection:'');
      const tags=Array.isArray(p.tags)?p.tags.filter((tag:any)=>typeof tag==='string').join(','):typeof p.tags==='string'?p.tags:'';
-     const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,favorite,attachments,used_count,last_used,collection,negative_prompt,cover_uri) VALUES(?,?,?,?,?,?,?,?,?,?,?)',p.title.trim(),p.body,categoryName,tags,p.favorite?1:0,JSON.stringify(restored),Number.isFinite(p.used_count)?Math.max(0,Math.floor(p.used_count)):0,typeof p.last_used==='string'?p.last_used:null,collectionName,typeof p.negative_prompt==='string'?p.negative_prompt:'',Number.isInteger(p.coverIndex)&&p.coverIndex>=0&&p.coverIndex<restored.length&&restored[p.coverIndex].type==='image'?restored[p.coverIndex].uri:'');
+     const inserted=await db.runAsync('INSERT INTO prompts(title,body,category,tags,favorite,attachments,used_count,last_used,collection,negative_prompt,cover_uri) VALUES(?,?,?,?,?,?,?,?,?,?,?)',p.title.trim(),p.body,categoryName,tags,p.favorite?1:0,JSON.stringify(restored),Number.isFinite(p.used_count)?Math.max(0,Math.floor(p.used_count)):0,typeof p.last_used==='string'?p.last_used:null,collectionName,typeof p.negative_prompt==='string'?p.negative_prompt:'',restoredCoverUri);
      if(collectionName)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',collectionName);
      if(inserted.lastInsertRowId&&Array.isArray(p.versions))for(const v of p.versions){
       if(typeof v?.title==='string'&&typeof v?.body==='string'&&v.title.length<=500&&v.body.length<=200000){

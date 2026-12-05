@@ -50,11 +50,11 @@ jobs:
           test -f "$APK"
           unzip -l "$APK" | grep -q 'assets/index.android.bundle'
           mkdir -p output
-          cp "$APK" output/ORYN-Craft-v1.0.4.apk
+          cp "$APK" output/ORYN-Craft-v1.0.5.apk
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: oryn-craft-v1.0.4-release-apk
+          name: oryn-craft-v1.0.5-release-apk
           path: output/ORYN-Craft-v1.0.4.apk
           if-no-files-found: error
           retention-days: 30

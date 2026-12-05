@@ -1,4 +1,4 @@
-name: Android APK (Bundled Release)
+name: Android APK (Universal Release)
 on:
   push:
     branches: [main]
@@ -41,20 +41,27 @@ jobs:
         run: npx expo export --platform android --output-dir dist
       - name: Generate native Android project
         run: npx expo prebuild --platform android --clean --no-install
-      - name: Build release APK with embedded JS bundle
+      - name: Build universal release APK with embedded JS bundle
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
-      - name: Verify embedded React Native bundle
+      - name: Verify Android minimum version and all four CPU architectures
         run: |
+          set -euo pipefail
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -f "$APK"
-          unzip -l "$APK" | grep -q 'assets/index.android.bundle'
+          BADGING="$(aapt dump badging "$APK")"
+          echo "$BADGING" | grep -q "sdkVersion:'24'"
+          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
+            unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"
+            echo "Verified ABI: $ABI"
+          done
+          unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           mkdir -p output
-          cp "$APK" output/ORYN-Craft-v1.0.5.apk
-      - name: Upload installable APK
+          cp "$APK" output/ORYN-Craft-v1.0.6-universal.apk
+      - name: Upload installable universal APK
         uses: actions/upload-artifact@v4
         with:
-          name: oryn-craft-v1.0.5-release-apk
-          path: output/ORYN-Craft-v1.0.5.apk
+          name: oryn-craft-v1.0.6-universal-release
+          path: output/ORYN-Craft-v1.0.6-universal.apk
           if-no-files-found: error
           retention-days: 30

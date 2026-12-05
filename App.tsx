@@ -930,6 +930,11 @@ async function saveStreamLab(){if(!db)return;const name=streamLabName.trim(),des
      </View>
      <ScrollView key={createStep} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{padding:18,paddingBottom:28}}>
       {createStep===0?<View>
+       <Text style={s.fieldLabel}>START WITH A PRESET</Text>
+       <Text style={s.editorTip}>Choose a structured starting point, then customize every field.</Text>
+       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{marginBottom:16}} contentContainerStyle={{gap:8}}>
+        {createPresets.map(p=><Pressable key={p.name} onPress={()=>{setTitle(p.title);setBody(p.body);setCat(p.category);setTags(p.tags);setNegativePrompt(p.negative);setCreateStep(1)}} style={{width:170,padding:13,borderRadius:15,backgroundColor:C.surface,borderWidth:1,borderColor:C.line}} accessibilityRole="button" accessibilityLabel={'Use '+p.name+' preset'}><Text style={{fontSize:9,color:C.purple,fontWeight:'900'}}>{p.category.toUpperCase()}</Text><Text style={{fontSize:12,color:C.text,fontWeight:'900',marginTop:7}}>{p.name}</Text><Text style={{fontSize:9,color:C.muted,marginTop:5,lineHeight:14}}>Use this preset as a starting point</Text></Pressable>)}
+       </ScrollView>
        <Text style={s.fieldLabel}>PROMPT TITLE *</Text>
        <TextInput accessibilityLabel="Prompt title" returnKeyType="next" value={title} onChangeText={setTitle} placeholder="e.g. Senior coding partner" placeholderTextColor={C.muted} style={s.field}/>
        <Text style={s.fieldLabel}>CHOOSE A CATEGORY</Text>
@@ -946,12 +951,33 @@ async function saveStreamLab(){if(!db)return;const name=streamLabName.trim(),des
        <Text style={s.fieldLabel}>PROMPT INSTRUCTIONS *</Text>
        <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginBottom:8}}><Text style={{fontSize:10,color:C.muted}}>Write the instructions exactly how you want to reuse them.</Text><Text style={s.variableHint}>{'{{variable}}'} supported</Text></View>
        <TextInput accessibilityLabel="Prompt content" multiline value={body} onChangeText={setBody} placeholder="You are an expert assistant...\n\nYour task: {{task}}\n\nRequirements:\n1. ..." placeholderTextColor={C.muted} style={[s.field,{minHeight:260,textAlignVertical:'top',lineHeight:21}]} textAlignVertical="top"/>
+       <View style={{backgroundColor:C.surface,borderWidth:1,borderColor:C.line,borderRadius:15,padding:12,marginTop:10,marginBottom:13}}>
+        <Text style={{fontSize:10,color:C.purple,fontWeight:'900',marginBottom:8}}>VARIABLE BUILDER</Text>
+        <View style={{flexDirection:'row',gap:8,alignItems:'center'}}>
+         <TextInput accessibilityLabel="New variable name" value={variableDraft} onChangeText={setVariableDraft} autoCapitalize="none" placeholder="e.g. audience" placeholderTextColor={C.muted} style={[s.field,{flex:1,marginBottom:0}]}/>
+         <Pressable accessibilityRole="button" onPress={()=>{const key=variableDraft.trim().toLowerCase().replace(/[^a-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'');if(!key){Alert.alert('Variable name needed','Enter a variable name using letters, numbers or underscores.');return}setBody(v=>v+(v.endsWith(' ')||!v?'':' ')+ '{{'+key+'}}');setVariableDraft('')}} style={{paddingHorizontal:13,paddingVertical:14,borderRadius:12,backgroundColor:C.purple2}}><Text style={{fontSize:10,color:'#FFF',fontWeight:'900'}}>＋ Insert</Text></Pressable>
+        </View>
+        <Text style={{fontSize:9,color:C.muted,marginTop:8}}>Detected variables: {Array.from(new Set(Array.from(body.matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1]))).length?Array.from(new Set(Array.from(body.matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1]))).map(v=>'{{'+v+'}}').join(' · '):'None yet'}</Text>
+       </View>
+       <Text style={[s.fieldLabel,{marginTop:14}]}>NEGATIVE PROMPT / AVOID (OPTIONAL)</Text>
+       <TextInput accessibilityLabel="Negative prompt" multiline value={negativePrompt} onChangeText={setNegativePrompt} placeholder="Describe elements, styles or outcomes to avoid..." placeholderTextColor={C.muted} style={[s.field,{minHeight:105,textAlignVertical:'top',lineHeight:19}]} textAlignVertical="top"/>
+       <Text style={s.editorTip}>Useful for image/video generation prompts and for documenting constraints on any reusable prompt.</Text>
        <Text style={s.editorTip}>Tip: Add reusable placeholders such as {'{{topic}}'}, {'{{audience}}'} or {'{{tone}}'}. You can fill them when using the prompt.</Text>
        <View style={{backgroundColor:C.surface,borderColor:C.line,borderWidth:1,borderRadius:15,padding:13}}><Text style={{fontSize:10,color:C.purple,fontWeight:'900'}}>PROMPT WRITING TIP</Text><Text style={{fontSize:10,color:C.muted,lineHeight:16,marginTop:5}}>A strong prompt explains the role, context, task, constraints and expected output. Keep each instruction clear and specific.</Text></View>
       </View>:null}
       {createStep===2?<View>
        <Text style={s.fieldLabel}>ATTACH IMAGES & VIDEOS</Text>
        <Text style={s.editorTip}>Add up to 10 media items to keep visual references with your prompt.</Text>
+       {attachments.some(a=>a.type==='image')?<View style={{marginBottom:14}}>
+        <Text style={[s.fieldLabel,{marginTop:7}]}>CHOOSE COVER IMAGE</Text>
+        <Text style={s.editorTip}>The selected image will represent this prompt in your library.</Text>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:9}}>
+         {attachments.map((a,i)=>a.type==='image'?<Pressable key={a.uri} onPress={()=>setCoverUri(a.uri)} accessibilityRole="button" accessibilityState={{selected:coverUri===a.uri}} style={{borderWidth:coverUri===a.uri?3:1,borderColor:coverUri===a.uri?C.purple2:C.line,borderRadius:13,padding:3,backgroundColor:C.panel}}>
+          <Image source={{uri:a.uri}} style={{width:76,height:86,borderRadius:9}}/>
+          <Text style={{fontSize:8,color:coverUri===a.uri?C.purple:C.muted,fontWeight:'900',textAlign:'center',marginTop:4}}>{coverUri===a.uri?'COVER':'SELECT'}</Text>
+         </Pressable>:null)}
+        </ScrollView>
+       </View>:null}
        <View style={s.mediaButtons}><Pressable style={s.mediaButton} onPress={()=>pickMedia('images')} accessibilityRole="button"><Text style={s.mediaButtonText}>＋ Add images</Text></Pressable><Pressable style={s.mediaButton} onPress={()=>pickMedia('videos')} accessibilityRole="button"><Text style={s.mediaButtonText}>＋ Add videos</Text></Pressable><Pressable style={s.mediaButton} onPress={()=>pickMedia('all')} accessibilityRole="button"><Text style={s.mediaButtonText}>＋ Browse all</Text></Pressable></View>
        {attachments.length? <View style={{backgroundColor:C.surface,borderRadius:13,padding:11,marginBottom:14}}><Text style={{fontSize:10,color:C.green,fontWeight:'900'}}>{attachments.length} ATTACHMENT{attachments.length===1?'':'S'} ADDED</Text></View>:<View style={{borderWidth:1,borderStyle:'dashed',borderColor:C.line,borderRadius:17,padding:25,alignItems:'center',marginBottom:14}}><Text style={{fontSize:27,color:C.purple}}>＋</Text><Text style={{fontSize:11,color:C.text,fontWeight:'800',marginTop:7}}>No media attached yet</Text><Text style={{fontSize:9,color:C.muted,marginTop:4}}>Images and videos stay stored on this device.</Text></View>}
        {attachments.map((a,i)=><View key={a.uri} style={s.attachmentRow}>{a.type==='image'?<Image source={{uri:a.uri}} style={s.attachmentThumb}/>:<View style={s.videoThumb}><Text style={s.videoGlyph}>▶</Text></View>}<View style={{flex:1}}><Text style={s.attachmentName} numberOfLines={1}>{a.name}</Text><Text style={s.attachmentType}>{a.type.toUpperCase()} · STORED ON DEVICE</Text></View><Pressable onPress={()=>removeAttachment(i)} accessibilityRole="button" accessibilityLabel={'Remove '+a.name}><Text style={s.removeMedia}>×</Text></Pressable></View>)}
@@ -964,6 +990,8 @@ async function saveStreamLab(){if(!db)return;const name=streamLabName.trim(),des
        <Text style={{fontSize:19,color:C.text,fontWeight:'900',marginBottom:5}}>{clean(title)||'Untitled prompt'}</Text>
        <Text style={{fontSize:10,color:C.muted,marginBottom:15}}>{cat} {clean(collectionName)?'· '+clean(collectionName):''}</Text>
        <View style={{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:17,padding:15,marginBottom:12}}><Text style={s.fieldLabel}>PROMPT CONTENT</Text><Text style={{fontSize:11,color:C.text,lineHeight:18}} numberOfLines={12}>{body||'No prompt content yet.'}</Text></View>
+       {clean(negativePrompt)?<View style={{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:17,padding:15,marginBottom:12}}><Text style={s.fieldLabel}>NEGATIVE PROMPT</Text><Text style={{fontSize:10,color:C.text,lineHeight:17}}>{negativePrompt}</Text></View>:null}
+       {coverUri?<View style={{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:17,padding:12,marginBottom:12}}><Text style={s.fieldLabel}>SELECTED COVER</Text><Image source={{uri:coverUri}} style={{width:110,height:110,borderRadius:12,marginTop:7}}/></View>:null}
        <View style={{backgroundColor:C.panel,borderWidth:1,borderColor:C.line,borderRadius:17,padding:15,marginBottom:12}}><Text style={s.fieldLabel}>MEDIA & TAGS</Text><Text style={{fontSize:10,color:C.text}}>{attachments.length} media attachment{attachments.length===1?'':'s'}</Text><Text style={{fontSize:10,color:C.muted,marginTop:6}}>{parseTags(tags).length?parseTags(tags).map(t=>'#'+t).join('  '):'No tags added'}</Text></View>
        <View style={{backgroundColor:C.surface,borderWidth:1,borderColor:C.line,borderRadius:15,padding:13}}><Text style={{fontSize:10,color:C.green,fontWeight:'900'}}>PRIVATE · STORED LOCALLY</Text><Text style={{fontSize:10,color:C.muted,lineHeight:16,marginTop:5}}>Your prompt and attached media will be saved to this device's Oryn Craft library.</Text></View>
       </View>:null}

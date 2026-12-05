@@ -1,7 +1,7 @@
 name: Android APK (Universal Release)
 on:
   push:
-    branches: [main]
+    branches: [main, android-api28-full]
   workflow_dispatch:
 permissions:
   contents: read
@@ -44,14 +44,14 @@ jobs:
       - name: Build universal release APK with embedded JS bundle
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
-      - name: Verify Android minimum version and all four CPU architectures
+      - name: Verify Android 9 minimum version and all four CPU architectures
         run: |
           set -euo pipefail
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -f "$APK"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -q "sdkVersion:'24'"
+          echo "$BADGING" | grep -q "sdkVersion:'28'"
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
             unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"
             echo "Verified ABI: $ABI"

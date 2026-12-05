@@ -13,6 +13,7 @@ import com.google.android.gms.nearby.connection.Payload
 import com.google.android.gms.nearby.connection.PayloadCallback
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.functions.Coroutine
@@ -77,11 +78,16 @@ class OrynNearbyModule : Module() {
       sendEvent("onState", mapOf("state" to "advertising"))
       true
     }
-    AsyncFunction("startDiscovery") Coroutine {
+    AsyncFunction("startDiscovery") { promise: Promise ->
       val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
-      client.startDiscovery(serviceId, discoveryCallback, options).await()
-      sendEvent("onState", mapOf("state" to "discovering"))
-      true
+      client.startDiscovery(serviceId, discoveryCallback, options)
+        .addOnSuccessListener {
+          sendEvent("onState", mapOf("state" to "discovering"))
+          promise.resolve(true)
+        }
+        .addOnFailureListener { error ->
+          promise.reject("ERR_NEARBY_DISCOVERY", error.message ?: "Nearby discovery failed", error)
+        }
     }
     AsyncFunction("requestConnection") Coroutine { endpointId: String, localName: String ->
       client.requestConnection(localName.take(64), endpointId, lifecycleCallback).await()

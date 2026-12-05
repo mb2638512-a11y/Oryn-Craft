@@ -15,6 +15,7 @@ import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import expo.modules.kotlin.functions.Coroutine
 import kotlinx.coroutines.tasks.await
 import java.util.concurrent.ConcurrentHashMap
 
@@ -70,31 +71,31 @@ class OrynNearbyModule : Module() {
     Name("OrynNearby")
     Events("onEndpointFound", "onEndpointLost", "onConnectionInitiated", "onConnected", "onConnectionFailed", "onDisconnected", "onBytes", "onState", "onError")
 
-    AsyncFunction("startAdvertising") { displayName: String ->
+    AsyncFunction("startAdvertising") Coroutine { displayName: String ->
       val options = AdvertisingOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
       client.startAdvertising(displayName.take(64), serviceId, lifecycleCallback, options).await()
       sendEvent("onState", mapOf("state" to "advertising"))
       true
     }
-    AsyncFunction("startDiscovery") {
+    AsyncFunction("startDiscovery") Coroutine {
       val options = DiscoveryOptions.Builder().setStrategy(Strategy.P2P_CLUSTER).build()
       client.startDiscovery(serviceId, discoveryCallback, options).await()
       sendEvent("onState", mapOf("state" to "discovering"))
       true
     }
-    AsyncFunction("requestConnection") { endpointId: String, localName: String ->
+    AsyncFunction("requestConnection") Coroutine { endpointId: String, localName: String ->
       client.requestConnection(localName.take(64), endpointId, lifecycleCallback).await()
       true
     }
-    AsyncFunction("acceptConnection") { endpointId: String ->
+    AsyncFunction("acceptConnection") Coroutine { endpointId: String ->
       client.acceptConnection(endpointId, payloadCallback).await()
       true
     }
-    AsyncFunction("rejectConnection") { endpointId: String ->
+    AsyncFunction("rejectConnection") Coroutine { endpointId: String ->
       client.rejectConnection(endpointId).await()
       true
     }
-    AsyncFunction("sendBytes") { endpointId: String, payloadBase64: String ->
+    AsyncFunction("sendBytes") Coroutine { endpointId: String, payloadBase64: String ->
       if (!connectedEndpoints.contains(endpointId)) throw IllegalStateException("Nearby endpoint is not connected")
       val bytes = Base64.decode(payloadBase64, Base64.NO_WRAP)
       if (bytes.size > 900_000) throw IllegalArgumentException("Nearby message exceeds the safe 900 KB limit")

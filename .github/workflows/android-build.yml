@@ -1,16 +1,71 @@
-name: Android APK (Universal Release)
+name: Android Builds (Android 9 Lite + Android 10 Full)
 on:
   push:
     branches: [main, android-api28-full]
   workflow_dispatch:
 permissions:
   contents: read
-
 concurrency:
-  group: android-apk-${{ github.ref }}
+  group: oryn-android-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  android-apk:
+  android9-lite:
+    name: Android 9 Lite APK (Nearby sharing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Install SVG renderer
+        run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
+      - name: Render app icon
+        run: rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
+      - name: Prepare Android 9 Lite variant
+        run: node scripts/prepare-android9-lite.cjs
+      - name: Install Lite dependencies
+        run: npm install --no-audit --no-fund
+      - name: Validate Lite JavaScript bundle
+        run: npx expo export --platform android --output-dir dist-lite
+      - name: Generate Android project
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Build Android 9 Lite APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Verify Android 9 Lite APK
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$AAPT" dump badging "$APK" | grep -q "sdkVersion:'28'"
+          if unzip -Z1 "$APK" | grep -q 'lib/.*/libbare-kit.so'; then
+            echo "::error::Android 9 Lite must not package Bare Kit."
+            exit 1
+          fi
+          unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
+          mkdir -p output
+          cp "$APK" output/ORYN-Craft-v1.0.6-android9-lite.apk
+          sha256sum output/ORYN-Craft-v1.0.6-android9-lite.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oryn-craft-v1.0.6-android9-lite-apk
+          path: output/ORYN-Craft-v1.0.6-android9-lite.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  android10-full:
+    name: Android 10+ Full APK and Play Store AAB
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -28,58 +83,58 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.1.12297006'
       - name: Install SVG renderer
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y librsvg2-bin
-      - name: Render app launcher icon
+        run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
+      - name: Render app icon
         run: rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
-      - name: Install JavaScript dependencies
+      - name: Set Android 10 minimum SDK
+        run: |
+          node -e "const fs=require('fs');const p=require('./app.json');const x=p.expo.plugins.find(v=>Array.isArray(v)&&v[0]==='expo-build-properties');x[1].android.minSdkVersion=29;fs.writeFileSync('app.json',JSON.stringify(p,null,2)+'\n')"
+      - name: Install Full dependencies
         run: npm install --no-audit --no-fund
       - name: Build AlterSend P2P engine and link native addons
         run: npm run prepare:p2p:android
-      - name: Validate JavaScript bundle
-        run: npx expo export --platform android --output-dir dist
-      - name: Generate native Android project
+      - name: Validate Full JavaScript bundle
+        run: npx expo export --platform android --output-dir dist-full
+      - name: Generate Android project
         run: npx expo prebuild --platform android --clean --no-install
-      - name: Build universal release APK with embedded JS bundle
+      - name: Build Full release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
-      - name: Verify Android 9 minimum version and all four CPU architectures
+      - name: Verify Android 10+ Full APK
         run: |
           set -euo pipefail
           APK=android/app/build/outputs/apk/release/app-release.apk
-          test -f "$APK"
+          test -s "$APK"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
-          BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -q "sdkVersion:'28'"
+          "$AAPT" dump badging "$APK" | grep -q "sdkVersion:'29'"
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
             unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"
             echo "Verified ABI: $ABI"
           done
           unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           mkdir -p output
-          cp "$APK" output/ORYN-Craft-v1.0.6-universal.apk
-      - name: Build optimized Android App Bundle for Play Store delivery
+          cp "$APK" output/ORYN-Craft-v1.0.6-android10-full-universal.apk
+          sha256sum output/ORYN-Craft-v1.0.6-android10-full-universal.apk
+      - name: Build Play Store AAB (Android 10+ Full)
         working-directory: android
         run: ./gradlew bundleRelease --no-daemon
-      - name: Verify Android App Bundle output
+      - name: Verify AAB
         run: |
           set -euo pipefail
           AAB=android/app/build/outputs/bundle/release/app-release.aab
           test -s "$AAB"
           mkdir -p output
-          cp "$AAB" output/ORYN-Craft-v1.0.6-play-store.aab
-      - name: Upload installable universal APK
-        uses: actions/upload-artifact@v4
+          cp "$AAB" output/ORYN-Craft-v1.0.6-android10-full-play-store.aab
+          sha256sum output/ORYN-Craft-v1.0.6-android10-full-play-store.aab
+      - uses: actions/upload-artifact@v4
         with:
-          name: oryn-craft-v1.0.6-universal-release
-          path: output/ORYN-Craft-v1.0.6-universal.apk
+          name: oryn-craft-v1.0.6-android10-full-apk
+          path: output/ORYN-Craft-v1.0.6-android10-full-universal.apk
           if-no-files-found: error
           retention-days: 30
-      - name: Upload optimized Play Store App Bundle
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: oryn-craft-v1.0.6-play-store-aab
-          path: output/ORYN-Craft-v1.0.6-play-store.aab
+          name: oryn-craft-v1.0.6-android10-full-aab
+          path: output/ORYN-Craft-v1.0.6-android10-full-play-store.aab
           if-no-files-found: error
           retention-days: 30

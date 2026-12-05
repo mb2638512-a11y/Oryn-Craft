@@ -1,15 +1,15 @@
 # ORYN Craft Android compatibility
 
-## Full-feature Android build
+## Android 9 Lite (API 28)
 
-The `android-api28-full` branch builds the full AlterSend / Bare Kit P2P feature set with Android API 28 (Android 9) as the minimum supported Android version.
+The Android 9 Lite build keeps the prompt library, local storage, prompt/media attachments, and the separate Oryn Nearby Connections transport. It intentionally excludes the `react-native-bare-kit` native module and the AlterSend direct-P2P worklet runtime because the upstream Bare Kit Android library declares `minSdk 29`. The Lite build must never package `libbare-kit.so`.
 
-This minimum is required by the currently pinned `react-native-b4a` Android library, whose Android Gradle configuration declares `minSdk 28`. The app must not claim Android 7 compatibility while this dependency is present and active.
+## Android 10+ Full (API 29+)
 
-## Android 7 / API 24 status
+The Full build includes AlterSend and the Bare Kit native runtime. It targets Android 10 (API 29) and newer. The universal APK is checked for `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`. The Play Store AAB is built from this Full variant.
 
-Android 7 compatibility remains an unresolved target on the `main` branch. Do not use a manifest override to force installation: it can hide an actual runtime incompatibility. A separate legacy build requires a verified dependency replacement or a build-time feature split that excludes every API-28-only native component, followed by Android 7 runtime testing.
+## Distribution
 
-## Build verification
+These are two APK variants, not one APK with a manifest override. Install Android 9 Lite on API 28 devices. Install Android 10+ Full on API 29 or newer. The Android 10+ AAB is for Play Store distribution and does not claim Android 9 support.
 
-The Android workflow checks the generated APK's declared minimum SDK, all four native ABI directories (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), and the embedded React Native JS bundle. It also creates a Play Store AAB. Passing CI is build verification, not a substitute for installing and testing on physical devices.
+CI checks the minimum SDK, embedded JavaScript bundle, expected native libraries, and AAB/APK file existence. Passing CI is build verification, not a substitute for physical-device testing.

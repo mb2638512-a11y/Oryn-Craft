@@ -543,6 +543,7 @@ export default function App(){
    const backupSize=picked.assets[0].size||0;
    if(backupSize>256*1024*1024)throw new Error('This backup is larger than the 256 MB import limit. Split the backup or export without some media files.');
    const raw=await FileSystem.readAsStringAsync(picked.assets[0].uri,{encoding:FileSystem.EncodingType.UTF8});
+   if(raw.length>268435456)throw new Error('This backup is larger than the 256 MB import limit. Split the backup or export without some media files.');
    const parsed=JSON.parse(raw);
    const items=Array.isArray(parsed)?parsed:parsed?.prompts;
    if(!Array.isArray(items)||items.length>100000)throw new Error('This file is not a supported ORYN Craft backup.');

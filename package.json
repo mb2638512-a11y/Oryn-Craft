@@ -13,7 +13,8 @@
     "link:p2p:android": "node scripts/link-android-addons.cjs",
     "prepare:p2p:android": "npm run build:p2p && npm run bundle:p2p:android && npm run link:p2p:android",
     "prestart": "npm run prepare:p2p:android",
-    "preandroid": "npm run prepare:p2p:android"
+    "preandroid": "npm run prepare:p2p:android",
+    "eas-build-post-install": "npm run prepare:p2p:android"
   },
   "dependencies": {
     "expo": "~56.0.18",

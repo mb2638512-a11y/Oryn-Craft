@@ -32,6 +32,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y librsvg2-bin
+      - name: Set Android 10+ minimum SDK
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const p = require('./app.json');
+          const plugin = p.expo.plugins.find(v => Array.isArray(v) && v[0] === 'expo-build-properties');
+          plugin[1].android.minSdkVersion = 29;
+          plugin[1].android.targetSdkVersion = 36;
+          fs.writeFileSync('app.json', JSON.stringify(p, null, 2));
+          NODE
       - name: Render app launcher icon
         run: rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
       - name: Install JavaScript dependencies
@@ -54,7 +64,7 @@ jobs:
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -q "package: name='com.oryncraft'"
-          echo "$BADGING" | grep -q "sdkVersion:'24'"
+          echo "$BADGING" | grep -q "sdkVersion:'29'"
           unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
             unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"

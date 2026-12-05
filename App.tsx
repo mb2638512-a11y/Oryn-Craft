@@ -441,7 +441,7 @@ export default function App(){
  }
 
  async function refresh(){if(db)setPrompts(await db.getAllAsync<Prompt>('SELECT * FROM prompts ORDER BY id DESC'))}
- useEffect(()=>{if(!editor||!db)return;if(!clean(title)&&!clean(body)&&!attachments.length&&!editing)return;const timer=setTimeout(()=>{void saveDraft(false)},850);return()=>clearTimeout(timer)},[editor,db,title,body,cat,tags,attachments,collectionName,editing,draftId]);
+ useEffect(()=>{if(!editor||!db)return;if(!clean(title)&&!clean(body)&&!attachments.length&&!editing)return;const timer=setTimeout(()=>{void saveDraft(false)},850);return()=>clearTimeout(timer)},[editor,db,title,body,cat,tags,attachments,collectionName,editing,draftId,negativePrompt,coverUri]);
  const filtered=useMemo(()=>{let rows=prompts.filter(p=>(tab!=='favorites'||p.favorite===1)&&(category==='All'||p.category===category)&&(collectionFilter==='All'||p.collection===collectionFilter)&&(quickFilter==='all'||(quickFilter==='media'?getAttachments(p).length>0:(p.used_count||0)>0))&&(!tagFilter||parseTags(p.tags).some(t=>t.toLowerCase()===tagFilter.toLowerCase()))&&(!query||[p.title,p.body,p.tags,p.category,p.collection||''].join(' ').toLowerCase().includes(query.toLowerCase())));return rows.sort((a,b)=>sort==='az'?a.title.localeCompare(b.title):sort==='popular'?(b.used_count||0)-(a.used_count||0):sort==='recent'?String(b.last_used||'').localeCompare(String(a.last_used||'')):b.id-a.id)},[prompts,tab,category,collectionFilter,tagFilter,query,sort,quickFilter]);
  const totalFav=prompts.filter(p=>p.favorite===1).length;
  const hasActiveFilters=!!query||category!=='All'||collectionFilter!=='All'||quickFilter!=='all'||!!tagFilter||sort!=='newest';

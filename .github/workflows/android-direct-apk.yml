@@ -81,6 +81,13 @@ jobs:
           mkdir -p output
           cp "$APK" output/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk
           sha256sum output/*.apk
+      - name: Upload verified ARM64 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oryn-craft-v1.0.6-arm64-bundled
+          path: output/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk
+          if-no-files-found: error
+          retention-days: 30
       - name: Publish direct APK download on GitHub Releases
         uses: softprops/action-gh-release@v2
         with:

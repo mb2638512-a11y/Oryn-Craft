@@ -59,4 +59,11 @@ The app now requires Android 10 (API 29) or newer because the pinned AlterSend n
 
 ## Android downloads
 
-Android APK download index (Android 9 Lite and Android 10–16 Full, plus the Play Store AAB): **[Open Downloads](https://github.com/mb2638512-a11y/Oryn-Craft/tree/android-downloads/Downloads)**. Open the download index and use its linked GitHub Actions run; download the matching artifact ZIP and extract the APK. Only install builds whose workflow verification has completed successfully.
+**Build #254 passed** — Android 9 Lite APK, Android 10–16 Full APK, and Play Store AAB were built and verified (target SDK 36).
+
+- [Download Android 9 Lite APK (ZIP, 43.1 MiB)](https://github.com/mb2638512-a11y/Oryn-Craft/actions/runs/47536997559/artifacts/15940043567) — Android 9+, P2P disabled.
+- [Download Android 10+ Full APK (ZIP, 133 MiB)](https://github.com/mb2638512-a11y/Oryn-Craft/actions/runs/47536997559/artifacts/15939813954) — Android 10+, AlterSend/P2P enabled.
+- [Download Play Store AAB (ZIP, 162.8 MiB)](https://github.com/mb2638512-a11y/Oryn-Craft/actions/runs/47536997559/artifacts/15940256777) — Android 10+ Full.
+
+Extract the downloaded ZIP to get the APK or AAB file. GitHub Actions artifacts expire on **4 January 2027**.
+[Open the Downloads folder on the `android-downloads` branch](https://github.com/mb2638512-a11y/Oryn-Craft/tree/android-downloads/Downloads) · [View successful build #254](https://github.com/mb2638512-a11y/Oryn-Craft/actions/runs/47536997559)

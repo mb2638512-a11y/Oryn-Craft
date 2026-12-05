@@ -55,7 +55,8 @@
             "minSdkVersion": 28,
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "enableBundleCompression": true
+            "enableBundleCompression": true,
+            "targetSdkVersion": 36
           }
         }
       ]

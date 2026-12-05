@@ -58,6 +58,22 @@ jobs:
       - name: Build signed installable APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
+      - name: Verify signed APK and embedded React Native bundle
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.oryncraft'"
+          unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle        uses: softprops/action-gh-release@v2
+        with:
+          name: ORYN Craft ${{ inputs.release_tag || github.ref_name }}
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
+          target_commitish: main
+          generate_release_notes: true
+          prerelease: true
+          files: android/app/build/outputs/apk/release/app-release.apk
+
       - name: Create GitHub Release and attach APK
         uses: softprops/action-gh-release@v2
         with:

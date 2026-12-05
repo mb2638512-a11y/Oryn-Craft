@@ -75,10 +75,10 @@ export default function App(){
  useEffect(()=>{let active=true;SecureStore.getItemAsync('oryn.craft.theme').then(value=>{if(active&&(value==='light'||value==='dark')){C=value==='dark'?darkColors:lightColors;s=makeStyles(C);setTheme(value)}}).catch(()=>{});return()=>{active=false}},[]);
 
  const getAttachments=(p?:Prompt|null):Attachment[]=>{try{return p?.attachments?JSON.parse(p.attachments):[]}catch{return[]}};
- const variableNames=useMemo(()=>usePrompt?Array.from(new Set(Array.from((usePrompt.body+'\\n'+(usePrompt.negative_prompt||'')).matchAll(/\\{\\{\\s*([a-zA-Z0-9_-]+)\\s*\\}\\}/g),m=>m[1]))):[],[usePrompt]);
+ const variableNames=useMemo(()=>usePrompt?Array.from(new Set(Array.from((usePrompt.body+'\n'+(usePrompt.negative_prompt||'')).matchAll(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g),m=>m[1]))):[],[usePrompt]);
  const generatedPrompt=useMemo(()=>usePrompt?usePrompt.body.replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g,(_match,key)=>variableValues[key]??`{{${key}}}`): '',[usePrompt,variableValues]);
- const generatedNegativePrompt=useMemo(()=>usePrompt?(usePrompt.negative_prompt||'').replace(/\\{\\{\\s*([a-zA-Z0-9_-]+)\\s*\\}\\}/g,(_match,key)=>variableValues[key]??`{{${key}}}`): '',[usePrompt,variableValues]);
- const generatedFullPrompt=generatedPrompt+(generatedNegativePrompt?'\\n\\nNegative prompt / avoid:\\n'+generatedNegativePrompt:'');
+ const generatedNegativePrompt=useMemo(()=>usePrompt?(usePrompt.negative_prompt||'').replace(/\{\{\s*([a-zA-Z0-9_-]+)\s*\}\}/g,(_match,key)=>variableValues[key]??`{{${key}}}`): '',[usePrompt,variableValues]);
+ const generatedFullPrompt=generatedPrompt+(generatedNegativePrompt?'\n\nNegative prompt / avoid:\n'+generatedNegativePrompt:'');
  const missingVariables=variableNames.filter(name=>!clean(variableValues[name]||''));
 
  useEffect(()=>{void ensureStreamBackgroundSync();},[]);

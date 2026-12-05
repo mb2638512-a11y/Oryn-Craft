@@ -9,6 +9,7 @@ permissions:
 concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   android-apk:
     runs-on: ubuntu-latest
@@ -50,50 +51,15 @@ jobs:
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
-          unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle"$ANDROID_HOME/build-tools/36.0.0/aapt"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -q "package: name='com.oryncraft'"
           echo "$BADGING" | grep -q "sdkVersion:'24'"
+          unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
             unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"
             echo "Verified ABI: $ABI"
           done
-          unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
-          mkdir -p output
-          cp "$APK" output/ORYN-Craft-v1.0.6-universal.apk
-      - name: Build optimized Android App Bundle for Play Store delivery
-        working-directory: android
-        run: ./gradlew bundleRelease --no-daemon
-      - name: Verify Android App Bundle output
-        run: |
-          set -euo pipefail
-          AAB=android/app/build/outputs/bundle/release/app-release.aab
-          test -s "$AAB"
-          mkdir -p output
-          cp "$AAB" output/ORYN-Craft-v1.0.6-play-store.aab
-      - name: Upload installable universal APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: oryn-craft-v1.0.6-universal-release
-          path: output/ORYN-Craft-v1.0.6-universal.apk
-          if-no-files-found: error
-          retention-days: 30
-      - name: Upload optimized Play Store App Bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: oryn-craft-v1.0.6-play-store-aab
-          path: output/ORYN-Craft-v1.0.6-play-store.aab
-          if-no-files-found: error
-          retention-days: 30
-
-          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
-          BADGING="$("$AAPT" dump badging "$APK")"
-          echo "$BADGING" | grep -q "sdkVersion:'24'"
-          for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
-            unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"
-            echo "Verified ABI: $ABI"
-          done
-          unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           mkdir -p output
           cp "$APK" output/ORYN-Craft-v1.0.6-universal.apk
       - name: Build optimized Android App Bundle for Play Store delivery

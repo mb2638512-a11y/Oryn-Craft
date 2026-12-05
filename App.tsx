@@ -635,7 +635,7 @@ async function applyImport(skipDuplicates:boolean){
      if(collectionName)await db.runAsync('INSERT OR IGNORE INTO collections(name) VALUES(?)',collectionName);
      if(inserted.lastInsertRowId&&Array.isArray(p.versions))for(const v of p.versions){
       if(typeof v?.title==='string'&&typeof v?.body==='string'&&v.title.length<=500&&v.body.length<=200000){
-       await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,created_at) VALUES(?,?,?,?,?,?)',inserted.lastInsertRowId,v.title,v.body,clean(v.category||categoryName)||categoryName,typeof v.tags==='string'?v.tags:'',typeof v.negative_prompt==='string'?v.negative_prompt:'',typeof v.created_at==='string'&&Number.isFinite(Date.parse(v.created_at))?v.created_at:new Date().toISOString());restoredVersions++;
+       await db.runAsync('INSERT INTO prompt_versions(prompt_id,title,body,category,tags,negative_prompt,created_at) VALUES(?,?,?,?,?,?,?)',inserted.lastInsertRowId,v.title,v.body,clean(v.category||categoryName)||categoryName,typeof v.tags==='string'?v.tags:'',typeof v.negative_prompt==='string'?v.negative_prompt:'',typeof v.created_at==='string'&&Number.isFinite(Date.parse(v.created_at))?v.created_at:new Date().toISOString());restoredVersions++;
       }
      }
      added++;existing.add(identity);

@@ -49,6 +49,7 @@ jobs:
           test -s "$APK"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$AAPT" dump badging "$APK" | grep -q "sdkVersion:'28'"
+          "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
           if unzip -Z1 "$APK" | grep -q 'lib/.*/libbare-kit.so'; then
             echo "::error::Android 9 Lite must not package Bare Kit."
             exit 1
@@ -88,7 +89,7 @@ jobs:
         run: rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
       - name: Set Android 10 minimum SDK
         run: |
-          node -e "const fs=require('fs');const p=require('./app.json');const x=p.expo.plugins.find(v=>Array.isArray(v)&&v[0]==='expo-build-properties');x[1].android.minSdkVersion=29;fs.writeFileSync('app.json',JSON.stringify(p,null,2)+'\n')"
+          node -e "const fs=require('fs');const p=require('./app.json');const x=p.expo.plugins.find(v=>Array.isArray(v)&&v[0]==='expo-build-properties');x[1].android.minSdkVersion=29;x[1].android.targetSdkVersion=36;fs.writeFileSync('app.json',JSON.stringify(p,null,2)+'\n')"
       - name: Install Full dependencies
         run: npm install --no-audit --no-fund
       - name: Build AlterSend P2P engine and link native addons
@@ -107,6 +108,7 @@ jobs:
           test -s "$APK"
           AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$AAPT" dump badging "$APK" | grep -q "sdkVersion:'29'"
+          "$AAPT" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
             unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"
             echo "Verified ABI: $ABI"

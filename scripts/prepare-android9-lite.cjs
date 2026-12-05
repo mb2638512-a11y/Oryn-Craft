@@ -27,5 +27,5 @@ app.expo.android.permissions = (app.expo.android.permissions || []).filter(permi
   permission !== 'android.permission.ACCESS_WIFI_STATE' &&
   permission !== 'android.permission.CHANGE_WIFI_MULTICAST_STATE'
 );
-fs.writeFileSync(appPath, JSON.stringify(app, null, 2) + '\\n');
+fs.writeFileSync(appPath, JSON.stringify(app, null, 2) + '\n');
 console.log('Prepared Android 9 Lite: excluded Bare Kit and Nearby native P2P modules, disabled P2P JS transports, set minSdk 28.');

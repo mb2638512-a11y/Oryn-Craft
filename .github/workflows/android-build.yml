@@ -49,7 +49,8 @@ jobs:
           set -euo pipefail
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -f "$APK"
-          BADGING="$(aapt dump badging "$APK")"
+          AAPT="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          BADGING="$("$AAPT" dump badging "$APK")"
           echo "$BADGING" | grep -q "sdkVersion:'24'"
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
             unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"

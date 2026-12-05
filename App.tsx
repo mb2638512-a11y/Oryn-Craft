@@ -540,11 +540,13 @@ export default function App(){
   try{
    const picked=await DocumentPicker.getDocumentAsync({type:['application/json','text/json','public.json'],copyToCacheDirectory:true,multiple:false});
    if(picked.canceled||!picked.assets?.[0])return;
+   const backupSize=picked.assets[0].size||0;
+   if(backupSize>256*1024*1024)throw new Error('This backup is larger than the 256 MB import limit. Split the backup or export without some media files.');
    const raw=await FileSystem.readAsStringAsync(picked.assets[0].uri,{encoding:FileSystem.EncodingType.UTF8});
    const parsed=JSON.parse(raw);
    const items=Array.isArray(parsed)?parsed:parsed?.prompts;
    if(!Array.isArray(items)||items.length>100000)throw new Error('This file is not a supported ORYN Craft backup.');
-   const valid=items.filter((p:any)=>p&&typeof p.title==='string'&&p.title.trim().length>0&&p.title.length<=500&&typeof p.body==='string'&&p.body.length<=200000);
+   const valid=items.filter((p:any)=>p&&typeof p.title==='string'&&p.title.trim().length>0&&p.title.length<=500&&typeof p.body==='string'&&p.body.length<=200000&&(!p.category||typeof p.category==='string'&&p.category.length<=80)&&(!p.collection||typeof p.collection==='string'&&p.collection.length<=120)&&(!p.tags||typeof p.tags==='string'&&p.tags.length<=4000||Array.isArray(p.tags)&&p.tags.length<=100&&p.tags.every((tag:any)=>typeof tag==='string'&&tag.length<=200)));
    if(!valid.length)throw new Error('No valid prompt records were found.');
    const identity=(p:any)=>(String(p.title||'').trim()+'|'+String(p.body||'')+'|'+String(p.category||'Other')).toLocaleLowerCase();
    const existing=new Set(prompts.map(p=>identity(p))),seen=new Set<string>();
@@ -557,6 +559,7 @@ async function applyImport(skipDuplicates:boolean){
   setTransferBusy(true);
   const mediaDir=(FileSystem.documentDirectory||'')+'prompt-media/';
   const createdMedia:string[]=[];
+  let restoredMediaChars=0;
   try{
    const parsed:any=importCandidate;
    const items:Array<any>=Array.isArray(parsed)?parsed:parsed.prompts;
@@ -567,22 +570,23 @@ async function applyImport(skipDuplicates:boolean){
    let added=0,restoredMedia=0,skipped=0,invalid=0,missingMedia=0,restoredVersions=0;
    await db.withTransactionAsync(async()=>{
     for(const p of items){
-     if(!p||typeof p.title!=='string'||typeof p.body!=='string'||!p.title.trim()||p.title.length>500||p.body.length>200000){invalid++;continue}
+     if(!p||typeof p.title!=='string'||typeof p.body!=='string'||!p.title.trim()||p.title.length>500||p.body.length>200000||p.category!=null&&(typeof p.category!=='string'||p.category.length>80)||p.collection!=null&&(typeof p.collection!=='string'||p.collection.length>120)||p.tags!=null&&!(typeof p.tags==='string'&&p.tags.length<=4000||Array.isArray(p.tags)&&p.tags.length<=100&&p.tags.every((tag:any)=>typeof tag==='string'&&tag.length<=200))){invalid++;continue}
      const identity=identityOf(p);
      if(skipDuplicates&&existing.has(identity)){skipped++;continue}
      const restored:Attachment[]=[];
-     if(Array.isArray(p.attachments))for(let index=0;index<p.attachments.length;index++){
+     if(Array.isArray(p.attachments))for(let index=0;index<Math.min(p.attachments.length,10);index++){
       const item=p.attachments[index];
       if(!item||typeof item.data!=='string'||!item.data){if(item?.missing)missingMedia++;continue}
-      if(item.data.length>140000000){missingMedia++;continue}
+      if(item.data.length>140000000||restoredMediaChars+item.data.length>280000000||!/^[A-Za-z0-9+/]*={0,2}$/.test(item.data)){missingMedia++;continue}
       try{
        const safeName=(typeof item.name==='string'?item.name:'attachment-'+index).replace(/[^a-z0-9._-]/gi,'_').slice(0,160)||('attachment-'+index);
        const ext=safeName.includes('.')?safeName.split('.').pop():'bin';
        const uri=mediaDir+Crypto.randomUUID()+'.'+(ext||'bin');
        await FileSystem.writeAsStringAsync(uri,item.data,{encoding:FileSystem.EncodingType.Base64});
-       createdMedia.push(uri);restored.push({uri,name:safeName,type:item.type==='video'?'video':'image'});restoredMedia++;
+       createdMedia.push(uri);restoredMediaChars+=item.data.length;restored.push({uri,name:safeName,type:item.type==='video'?'video':'image'});restoredMedia++;
       }catch{missingMedia++}
      }
+     if(Array.isArray(p.attachments)&&p.attachments.length>10)missingMedia+=p.attachments.length-10;
      const categoryName=clean(typeof p.category==='string'?p.category:'Other')||'Other';
      const collectionName=clean(typeof p.collection==='string'?p.collection:'');
      const tags=Array.isArray(p.tags)?p.tags.filter((tag:any)=>typeof tag==='string').join(','):typeof p.tags==='string'?p.tags:'';

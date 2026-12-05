@@ -55,7 +55,7 @@ jobs:
           const plugin = p.expo.plugins.find(v => Array.isArray(v) && v[0] === 'expo-build-properties');
           plugin[1].android.minSdkVersion = 29;
           plugin[1].android.targetSdkVersion = 36;
-  fs.writeFileSync('app.json', JSON.stringify(p, null, 2));
+          fs.writeFileSync('app.json', JSON.stringify(p, null, 2));
           NODE
       - name: Install dependencies
         run: npm install --no-audit --no-fund

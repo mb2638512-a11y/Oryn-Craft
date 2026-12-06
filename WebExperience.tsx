@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
 import { getSupabase } from './src/backend/client';
+import GoogleSignInButton from './src/backend/GoogleSignInButton';
+import { signOutFromBothAuthProviders } from './src/backend/firebaseAuth';
 import CloudOnlyApp from './CloudOnlyApp';
 import AccountHub from './src/backend/AccountHub';
 
@@ -51,7 +53,7 @@ export default function WebExperience() {
   }
 
   async function signOut() {
-    await getSupabase().auth.signOut();
+    await signOutFromBothAuthProviders();
     setSection('workspace');
   }
 
@@ -77,7 +79,9 @@ export default function WebExperience() {
         <View style={s.authCard}>
           <Text style={s.cardKicker}>WELCOME TO ORYN</Text>
           <Text style={s.cardTitle}>Sign in to your space</Text>
-          <Text style={s.cardCopy}>We’ll email you a secure, password-free sign-in link.</Text>
+          <Text style={s.cardCopy}>Sign in with Google or use your existing secure email link.</Text>
+          <GoogleSignInButton onError={error => setNotice(error.message)} style={s.fullButton}/>
+          <Text style={[s.fieldLabel,{textAlign:'center'}]}>OR CONTINUE WITH EMAIL</Text>
           <Text style={s.fieldLabel}>EMAIL ADDRESS</Text>
           <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="you@example.com" placeholderTextColor="#8F879C" style={s.emailInput}/>
           <Pressable disabled={authBusy} onPress={sendMagicLink} style={[s.primaryButton,s.fullButton,authBusy&&s.disabled]}><Text style={s.primaryText}>{authBusy?'Sending link…':'Email me a sign-in link  →'}</Text></Pressable>

@@ -98,7 +98,7 @@ ORYN Craft includes an optional creator account and community hub backed by Supa
 - Google OAuth launch and deep-link callback (requires Google OAuth credentials/provider setup in Supabase and valid Android SHA-1 client configuration).
 - Public creator feed, following feed, creator profiles, likes, comments, boards, and activity notifications.
 - Explicit publishing from the local library; private local prompts are not automatically synchronized.
-- Public creator media is uploaded to the `creator-media` bucket. Private posts do not upload attached local media.
+- Public creator media is uploaded to the `creator-media` bucket (25 MB per file; JPEG, PNG, WebP, GIF, MP4 and WebM). Private posts do not upload attached local media; changing an existing post to private removes its uploaded public media.
 
 ### Auth provider setup
 
@@ -116,3 +116,11 @@ The app's Expo scheme already includes `oryn-craft`. Rebuild the native Android 
 - **Copies** count successful uses of the in-app **Copy prompt** action by other signed-in accounts. The author's own copies are excluded.
 - **Copied by** counts distinct signed-in accounts that copied the prompt at least once.
 - Counts are aggregated by database functions; raw view/copy event rows are not exposed to other users. Anonymous visitors and copying through external/manual methods are not counted.
+
+
+### Verification and testing
+
+- GitHub Actions validates TypeScript, builds/links the Android P2P native addons, and exports the Android JavaScript bundle. [Latest successful Android/community validation](https://github.com/mb2638512-a11y/Oryn-Craft/actions/runs/47682590313).
+- Run the rollback-safe database integration test in a disposable Supabase database with a database-owner role: `supabase/tests/creator_social_e2e.sql`. It creates synthetic users inside a transaction and rolls all test data back.
+- The database test covers RLS isolation, public/private post visibility, follow/like/comment actions, notification triggers, boards, analytics, creator self-view/copy exclusion and self-follow protection.
+- A real email inbox, Google OAuth credentials, an SMS provider and physical Android devices are still required to complete provider-level and device-level acceptance testing.

@@ -16,7 +16,7 @@ function json(data, status = 200) {
 async function authenticate(request, env) {
   const authorization = request.headers.get('Authorization') || '';
   if (!authorization.startsWith('Bearer ')) return null;
-  const response = await fetch(env.SUPABASE_URL.replace(/\\/$/, '') + '/auth/v1/user', {
+  const response = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/user', {
     headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: authorization },
   });
   if (!response.ok) return null;

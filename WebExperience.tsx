@@ -83,6 +83,22 @@ export default function WebExperience() {
     } finally { setAuthBusy(false); }
   }
 
+  async function sendSupabaseMagicLink() {
+    if (!email.trim()) { setNotice('Enter your email address first.'); return; }
+    setAuthBusy(true);
+    setNotice('');
+    try {
+      const { error } = await getSupabase().auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined, shouldCreateUser: false },
+      });
+      if (error) throw error;
+      setNotice('Your Supabase sign-in link has been sent. Check your inbox.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not send your sign-in link.');
+    } finally { setAuthBusy(false); }
+  }
+
   async function resetEmailPassword() {
     if (!email.trim()) { setNotice('Enter your email address first.'); return; }
     setAuthBusy(true);
@@ -168,6 +184,7 @@ export default function WebExperience() {
           {authMode==='signup'?<><Text style={s.fieldLabel}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" placeholder="Repeat your password" placeholderTextColor="#8F879C" style={s.emailInput}/></>:null}
           <Pressable disabled={authBusy} onPress={submitEmailAuth} style={[s.primaryButton,s.fullButton,authBusy&&s.disabled]}><Text style={s.primaryText}>{authBusy?'Please wait…':authMode==='signup'?'Create account  →':'Sign in  →'}</Text></Pressable>
           {authMode==='signin'?<Pressable disabled={authBusy} onPress={resetEmailPassword}><Text style={s.backLink}>Forgot password?</Text></Pressable>:null}
+          {authMode==='signin' && authProvider==='supabase'?<Pressable disabled={authBusy} onPress={sendSupabaseMagicLink}><Text style={s.backLink}>Or email me a sign-in link</Text></Pressable>:null}
           {notice ? <Text style={s.notice}>{notice}</Text> : null}
           <Pressable onPress={() => {setAuthPage(false);setNotice('')}}><Text style={s.backLink}>← Back to home</Text></Pressable>
           <Text style={s.privacy}>Your account and private drafts stay yours.</Text>

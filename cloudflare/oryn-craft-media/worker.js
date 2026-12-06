@@ -75,7 +75,8 @@ async function presignS3(env, method, key, expires = 900, extraQuery = {}) {
     'X-Amz-Expires': String(expires),
     'X-Amz-SignedHeaders': 'host',
   };
-  const allParams = { ...params, ...extraQuery };\n  const query = Object.keys(allParams).sort().map((k) => awsEncode(k) + '=' + awsEncode(allParams[k] ?? '')).join('&');
+  const allParams = { ...params, ...extraQuery };
+  const query = Object.keys(allParams).sort().map((k) => awsEncode(k) + '=' + awsEncode(allParams[k] ?? '')).join('&');
   const canonical = [method, path, query, 'host:' + endpoint.host, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
   const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\n');
   const signature = await hmac(await s3SigningKey(env.BLOMP_S3_SECRET_ACCESS_KEY, day, env.BLOMP_S3_REGION), stringToSign);

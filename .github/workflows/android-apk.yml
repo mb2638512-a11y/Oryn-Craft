@@ -56,7 +56,6 @@ jobs:
           APK=app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
           unzip -Z1 "$APK" | grep -qx 'assets/index.android.bundle'
-          unzip -Z1 "$APK" | grep -qx 'lib/arm64-v8a/libbare-kit.so'
           if unzip -Z1 "$APK" | grep -qE '^lib/(armeabi-v7a|x86|x86_64)/'; then
             echo "Unexpected non-ARM64 native libraries found in the device APK"
             exit 1

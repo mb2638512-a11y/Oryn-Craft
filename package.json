@@ -29,7 +29,8 @@
     "react-native-url-polyfill": "2.0.0",
     "react-dom": "19.2.3",
     "react-native-web": "0.21.2",
-    "expo-sharing": "~56.0.27"
+    "expo-sharing": "~56.0.27",
+    "@expo/metro-runtime": "~56.0.21"
   },
   "devDependencies": {
     "@types/react": "~19.2.10",

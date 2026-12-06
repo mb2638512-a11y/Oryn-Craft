@@ -205,7 +205,7 @@ export async function uploadCreatorMedia(uri: string, fileName: string, contentT
 
 export type BlompFileUpload = { path: string; key: string; name: string; content_type: string; bytes: number; provider: 'blomp-s3-compatible' };
 export type BlompStoredFile = { id: string; object_key: string; file_name: string; content_type: string; bytes: number; created_at: string };
-export type BlompUploadProgress = { loaded: number; total: number; percent: number; part: number; parts: number };
+export type BlompUploadProgress = { loaded: number; total: number; percent: number; part: number; parts: number };\nexport type BlompUploadSession = { key: string; upload_id: string; parts: Array<{ part_number: number; etag: string }> };
 
 async function currentBlompSession() {
   const supabase = getSupabase();
@@ -276,6 +276,12 @@ export async function uploadBlompFile(
     throw new Error('File uploaded but storage index could not be saved: ' + recordError.message);
   }
   return { path: 'blomp:' + initiated.key, key: initiated.key, name: fileName || 'upload.bin', content_type: mime, bytes: blob.size, provider: 'blomp-s3-compatible' };
+}
+
+
+export async function abortBlompUpload(sessionInfo: BlompUploadSession) {
+  const { session } = await currentBlompSession();
+  await mediaWorkerRequest('/s3/multipart/abort', session.access_token, { key: sessionInfo.key, upload_id: sessionInfo.upload_id });
 }
 
 export async function listBlompFiles(): Promise<BlompStoredFile[]> {

@@ -2,7 +2,7 @@ name: ORYN Craft web build
 
 on:
   push:
-    branches: [main, web, design/faymas-inspired-gallery]
+    branches: [web, testing]
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -31,6 +31,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Install Expo web platform dependencies
         run: npx expo install react-dom react-native-web
+      - name: Prepare shared P2P package for bundling
+        run: npm run prepare:p2p:android
       - name: Export web app
         run: npx expo export --platform web --output-dir dist-web
       - name: Upload web build

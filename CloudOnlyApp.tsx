@@ -1,0 +1,166 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import { getSupabase } from './src/backend/client';
+import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
+import { uploadBlompFile } from './src/backend/social';
+
+type CloudAttachment = CloudPrompt['attachments'][number];
+const categories = ['AI','Coding','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
+const palette = { bg:'#0D0B14', panel:'#191522', panel2:'#241E31', line:'#393047', text:'#F7F3FC', muted:'#AAA1B8', purple:'#B99BFF', green:'#71DDB6', red:'#FF879D' };
+
+export default function CloudOnlyApp() {
+  const [session,setSession] = useState<any>(null);
+  const [email,setEmail] = useState('');
+  const [authBusy,setAuthBusy] = useState(false);
+  const [prompts,setPrompts] = useState<CloudPrompt[]>([]);
+  const [loading,setLoading] = useState(true);
+  const [saving,setSaving] = useState(false);
+  const [publishing,setPublishing] = useState<string|null>(null);
+  const [editing,setEditing] = useState<CloudPrompt|null>(null);
+  const [title,setTitle] = useState('');
+  const [body,setBody] = useState('');
+  const [category,setCategory] = useState('AI');
+  const [tags,setTags] = useState('');
+  const [negative,setNegative] = useState('');
+  const [collection,setCollection] = useState('');
+  const [attachments,setAttachments] = useState<CloudAttachment[]>([]);
+  const [filter,setFilter] = useState<'all'|'draft'|'published'|'favorites'>('all');
+  const [query,setQuery] = useState('');
+  const [uploading,setUploading] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try { setPrompts(await listCloudPrompts()); }
+    catch (error) { Alert.alert('Cloud library unavailable', error instanceof Error ? error.message : 'Could not load your cloud library.'); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    const supabase = getSupabase();
+    let active = true;
+    void supabase.auth.getSession().then(({data}) => { if(active) setSession(data.session); });
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next) => { setSession(next); });
+    return () => { active = false; subscription.unsubscribe(); };
+  }, []);
+
+  useEffect(() => {
+    if (!session) { setPrompts([]); setLoading(false); return; }
+    void refresh();
+    let unsubscribe:(()=>void)|undefined;
+    void subscribeToCloudPrompts(() => { void refresh(); }).then(fn => { unsubscribe = fn; }).catch(error => Alert.alert('Realtime unavailable',String(error)));
+    return () => { unsubscribe?.(); };
+  }, [session?.user?.id,refresh]);
+
+  const visible = useMemo(() => prompts.filter(item => {
+    const matchesFilter = filter === 'all' || (filter === 'draft' && item.status === 'draft') || (filter === 'published' && item.status === 'published') || (filter === 'favorites' && item.is_favorite);
+    const term = query.trim().toLowerCase();
+    return matchesFilter && (!term || [item.title,item.prompt_body,item.category,...item.tags].join(' ').toLowerCase().includes(term));
+  }),[prompts,filter,query]);
+
+  function clearEditor() {
+    setEditing(null); setTitle(''); setBody(''); setCategory('AI'); setTags(''); setNegative(''); setCollection(''); setAttachments([]);
+  }
+  function openEditor(item?:CloudPrompt) {
+    setEditing(item || null);
+    setTitle(item?.title || ''); setBody(item?.prompt_body || ''); setCategory(item?.category || 'AI');
+    setTags((item?.tags || []).join(', ')); setNegative(item?.negative_prompt || '');
+    setCollection(item?.collection || ''); setAttachments(item?.attachments || []);
+  }
+  async function signIn() {
+    if (!email.trim()) return Alert.alert('Email required','Enter your email to receive a secure sign-in link.');
+    setAuthBusy(true);
+    try {
+      const {error} = await getSupabase().auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:'oryncraft://auth/callback'}});
+      if(error) throw error;
+      Alert.alert('Check your email','A secure sign-in link has been sent. Open it on this device to continue.');
+    } catch(error) { Alert.alert('Sign-in failed',error instanceof Error?error.message:String(error)); }
+    finally { setAuthBusy(false); }
+  }
+  async function signOut() { await getSupabase().auth.signOut(); clearEditor(); }
+  async function addAttachment(asset:{uri:string;name:string;mimeType?:string|null;type?:'image'|'video'}) {
+    setUploading(true);
+    try {
+      const mime = asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg');
+      const uploaded = await uploadBlompFile(asset.uri,asset.name,mime,'studio-attachments');
+      const item:CloudAttachment = {path:uploaded.path,type:mime.startsWith('video/')?'video':'image',name:uploaded.name,content_type:uploaded.content_type,bytes:uploaded.bytes};
+      setAttachments(current => [...current,item]);
+    } catch(error) { Alert.alert('Cloud upload failed',error instanceof Error?error.message:String(error)); }
+    finally { setUploading(false); }
+  }
+  async function pickImage() {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return Alert.alert('Permission required','Allow photo and video access to attach media.');
+    const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images','videos'],quality:0.9});
+    if(result.canceled) return;
+    for(const asset of result.assets) await addAttachment({uri:asset.uri,name:asset.fileName || 'prompt-media',mimeType:asset.mimeType,type:asset.type === 'video'?'video':'image'});
+  }
+  async function pickFile() {
+    const result = await DocumentPicker.getDocumentAsync({copyToCacheDirectory:true,multiple:true});
+    if(result.canceled) return;
+    for(const asset of result.assets) await addAttachment({uri:asset.uri,name:asset.name,mimeType:asset.mimeType,type:asset.mimeType?.startsWith('video/')?'video':'image'});
+  }
+  async function saveDraft() {
+    if(!title.trim() || !body.trim()) return Alert.alert('Complete your prompt','Add a title and prompt content before saving.');
+    setSaving(true);
+    try {
+      await saveCloudPrompt({id:editing?.id,title,prompt_body:body,category,tags:tags.split(',').map(x=>x.trim()).filter(Boolean),negative_prompt:negative,attachments,collection,is_favorite:editing?.is_favorite || false});
+      await refresh(); clearEditor(); Alert.alert('Saved to cloud','Your draft is securely saved in your shared ORYN cloud library.');
+    } catch(error) { Alert.alert('Cloud save failed',error instanceof Error?error.message:String(error)); }
+    finally { setSaving(false); }
+  }
+  async function publish(item:CloudPrompt) {
+    setPublishing(item.id);
+    try { await publishCloudPrompt(item.id); await refresh(); Alert.alert('Published','Your prompt is now available in the creator community.'); }
+    catch(error) { Alert.alert('Publish failed',error instanceof Error?error.message:String(error)); }
+    finally { setPublishing(null); }
+  }
+  function remove(item:CloudPrompt) {
+    Alert.alert('Delete cloud prompt?', 'This removes the prompt from your cloud library.',[
+      {text:'Cancel',style:'cancel'},
+      {text:'Delete',style:'destructive',onPress:async()=>{try{await deleteCloudPrompt(item.id);await refresh();}catch(error){Alert.alert('Delete failed',String(error));}}}
+    ]);
+  }
+  async function toggleFavorite(item:CloudPrompt) {
+    try { await saveCloudPrompt({...item,id:item.id,is_favorite:!item.is_favorite}); await refresh(); }
+    catch(error) { Alert.alert('Update failed',String(error)); }
+  }
+
+  if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.brand}><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>CLOUD CREATOR WORKSPACE</Text></View><View style={st.authCard}><Text style={st.heading}>Your prompts. Everywhere.</Text><Text style={st.copy}>Sign in to access one secure cloud library across Web and Android. Drafts save privately to your account; publish when you are ready.</Text><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Sending link…':'Send secure sign-in link'}</Text></Pressable></View></SafeAreaView>;
+
+  return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>ONE CLOUD · WEB + ANDROID</Text></View><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View>
+    <View style={st.content}>
+      {editing !== null || title || body ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <View style={st.row}><Text style={st.heading}>{editing?'Edit cloud prompt':'Create prompt'}</Text><Pressable onPress={clearEditor}><Text style={st.link}>Close</Text></Pressable></View>
+          <Text style={st.label}>TITLE</Text><TextInput value={title} onChangeText={setTitle} placeholder="Prompt title" placeholderTextColor={palette.muted} style={st.input}/>
+          <Text style={st.label}>PROMPT</Text><TextInput multiline value={body} onChangeText={setBody} textAlignVertical="top" placeholder="Write your prompt…" placeholderTextColor={palette.muted} style={[st.input,st.multiline]}/>
+          <Text style={st.label}>CATEGORY</Text><View style={st.chips}>{categories.map(item=><Pressable key={item} onPress={()=>setCategory(item)} style={[st.chip,category===item&&st.chipOn]}><Text style={st.chipText}>{item}</Text></Pressable>)}</View>
+          <Text style={st.label}>TAGS (COMMA SEPARATED)</Text><TextInput value={tags} onChangeText={setTags} placeholder="creative, research, coding" placeholderTextColor={palette.muted} style={st.input}/>
+          <Text style={st.label}>NEGATIVE PROMPT / AVOID</Text><TextInput multiline value={negative} onChangeText={setNegative} placeholder="Optional" placeholderTextColor={palette.muted} style={[st.input,{minHeight:70}]}/>
+          <Text style={st.label}>COLLECTION</Text><TextInput value={collection} onChangeText={setCollection} placeholder="Project or collection name" placeholderTextColor={palette.muted} style={st.input}/>
+          <View style={st.row}><Text style={st.label}>CLOUD ATTACHMENTS · {attachments.length}</Text><Pressable disabled={uploading} onPress={pickImage}><Text style={st.link}>＋ Media</Text></Pressable><Pressable disabled={uploading} onPress={pickFile}><Text style={st.link}>＋ File</Text></Pressable></View>
+          {uploading?<ActivityIndicator color={palette.purple}/>:null}
+          {attachments.map((item,index)=><View key={item.path} style={st.attachment}><Text style={st.copy}>{item.name || item.path}</Text><Pressable onPress={()=>setAttachments(current=>current.filter((_,i)=>i!==index))}><Text style={st.danger}>Remove</Text></Pressable></View>)}
+          <Pressable disabled={saving||uploading} onPress={saveDraft} style={st.primary}><Text style={st.primaryText}>{saving?'Saving to cloud…':'Save private cloud draft'}</Text></Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView> : <>
+        <View style={st.metrics}><View><Text style={st.metricNum}>{prompts.length}</Text><Text style={st.metricLabel}>CLOUD PROMPTS</Text></View><View><Text style={st.metricNum}>{prompts.filter(p=>p.status==='draft').length}</Text><Text style={st.metricLabel}>PRIVATE DRAFTS</Text></View><View><Text style={st.metricNum}>{prompts.filter(p=>p.status==='published').length}</Text><Text style={st.metricLabel}>PUBLISHED</Text></View></View>
+        <Pressable onPress={()=>openEditor()} style={st.primary}><Text style={st.primaryText}>＋ Create cloud prompt</Text></Pressable>
+        <TextInput value={query} onChangeText={setQuery} placeholder="Search your cloud library…" placeholderTextColor={palette.muted} style={st.input}/>
+        <View style={st.chips}>{(['all','draft','published','favorites'] as const).map(item=><Pressable key={item} onPress={()=>setFilter(item)} style={[st.chip,filter===item&&st.chipOn]}><Text style={st.chipText}>{item.toUpperCase()}</Text></Pressable>)}</View>
+        {loading?<ActivityIndicator color={palette.purple} style={{marginTop:30}}/>:<FlatList data={visible} keyExtractor={item=>item.id} contentContainerStyle={{paddingBottom:40}} ListEmptyComponent={<Text style={st.empty}>No cloud prompts yet. Create your first draft.</Text>} renderItem={({item})=><View style={st.card}>
+          <View style={st.row}><Text style={st.cardCategory}>{item.category} · {item.status.toUpperCase()}</Text><Pressable onPress={()=>void toggleFavorite(item)}><Text style={st.link}>{item.is_favorite?'★':'☆'}</Text></Pressable></View>
+          <Text style={st.cardTitle}>{item.title}</Text><Text style={st.cardBody} numberOfLines={4}>{item.prompt_body}</Text>
+          <Text style={st.meta}>{item.tags.join(' · ')}{item.attachments.length?' · '+item.attachments.length+' cloud files':''}</Text>
+          <View style={st.actions}><Pressable onPress={()=>openEditor(item)}><Text style={st.link}>Edit</Text></Pressable><Pressable onPress={()=>remove(item)}><Text style={st.danger}>Delete</Text></Pressable>{item.status!=='published'?<Pressable disabled={publishing===item.id} onPress={()=>void publish(item)}><Text style={st.publish}>{publishing===item.id?'Publishing…':'Publish'}</Text></Pressable>:<Text style={st.published}>Live in community</Text>}</View>
+        </View>}/>}
+      </>}
+    </View>
+  </SafeAreaView>;
+}
+
+const st=StyleSheet.create({
+ root:{flex:1,backgroundColor:palette.bg},brand:{paddingHorizontal:24,paddingTop:40},top:{paddingHorizontal:20,paddingTop:18,paddingBottom:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomWidth:1,borderColor:palette.line},logo:{fontSize:19,fontWeight:'900',letterSpacing:2,color:palette.text},subtitle:{fontSize:9,letterSpacing:2,color:palette.purple,marginTop:5,fontWeight:'800'},authCard:{margin:20,marginTop:50,padding:22,backgroundColor:palette.panel,borderColor:palette.line,borderWidth:1,borderRadius:22},heading:{fontSize:21,fontWeight:'900',color:palette.text,marginBottom:10},copy:{fontSize:12,lineHeight:19,color:palette.muted,marginBottom:22},label:{fontSize:9,fontWeight:'900',letterSpacing:1.4,color:palette.muted,marginTop:13,marginBottom:7},input:{backgroundColor:palette.panel2,borderWidth:1,borderColor:palette.line,borderRadius:12,padding:13,color:palette.text,fontSize:12,marginBottom:10},multiline:{minHeight:160,textAlignVertical:'top'},primary:{backgroundColor:'#8059C8',padding:15,borderRadius:13,alignItems:'center',marginVertical:10},primaryText:{color:'#FFF',fontSize:12,fontWeight:'900'},secondary:{borderColor:palette.line,borderWidth:1,paddingHorizontal:12,paddingVertical:9,borderRadius:10},secondaryText:{color:palette.muted,fontSize:10,fontWeight:'800'},content:{flex:1,paddingHorizontal:16,paddingTop:12},editor:{flex:1,backgroundColor:palette.panel,borderRadius:18,borderWidth:1,borderColor:palette.line,padding:14},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},link:{color:palette.purple,fontWeight:'900',fontSize:11},danger:{color:palette.red,fontWeight:'800',fontSize:10},chips:{flexDirection:'row',flexWrap:'wrap',gap:7,marginVertical:9},chip:{paddingHorizontal:11,paddingVertical:8,borderRadius:18,borderWidth:1,borderColor:palette.line,backgroundColor:palette.panel2},chipOn:{borderColor:palette.purple,backgroundColor:'#302441'},chipText:{fontSize:9,color:palette.text,fontWeight:'800'},metrics:{flexDirection:'row',justifyContent:'space-around',padding:14,backgroundColor:palette.panel,borderRadius:16,borderWidth:1,borderColor:palette.line,marginBottom:10},metricNum:{fontSize:21,color:palette.text,fontWeight:'900',textAlign:'center'},metricLabel:{fontSize:8,color:palette.muted,letterSpacing:1,fontWeight:'800',marginTop:3},card:{backgroundColor:palette.panel,borderColor:palette.line,borderWidth:1,borderRadius:17,padding:15,marginVertical:7},cardCategory:{fontSize:9,color:palette.purple,fontWeight:'900',letterSpacing:1},cardTitle:{fontSize:16,color:palette.text,fontWeight:'900',marginTop:8},cardBody:{fontSize:11,color:palette.muted,lineHeight:17,marginTop:7},meta:{fontSize:9,color:palette.muted,marginTop:8},actions:{flexDirection:'row',alignItems:'center',gap:18,borderTopWidth:1,borderColor:palette.line,marginTop:12,paddingTop:11},publish:{color:palette.green,fontSize:11,fontWeight:'900'},published:{color:palette.green,fontSize:9,fontWeight:'800'},attachment:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:9,borderRadius:9,backgroundColor:palette.panel2,marginBottom:7},empty:{textAlign:'center',color:palette.muted,marginTop:35,fontSize:12}
+});

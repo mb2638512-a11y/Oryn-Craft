@@ -139,13 +139,13 @@ export default {
       const response = await s3Request(env, 'GET', '', query);
       const xml = await response.text();
       if (!response.ok) return json({ error: 'Blomp list failed.', status: response.status, response_excerpt: xml.slice(0, 300) }, 502);
-      const files = [...xml.matchAll(/<Contents>([\\s\\S]*?)<\\/Contents>/g)].map((match) => {
+      const files = xml.split('<Contents>').slice(1).map((entry) => entry.split('</Contents>')[0]).map((part) => {
         const part = match[1];
-        const value = (tag) => { const found = part.match(new RegExp('<' + tag + '>([\\s\\S]*?)<\\/' + tag + '>')); return found ? found[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>') : ''; };
+        const value = (tag) => { const open = '<' + tag + '>'; const close = '</' + tag + '>'; const start = part.indexOf(open); return start < 0 ? '' : part.slice(start + open.length, part.indexOf(close, start + open.length)).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'); };
         return { key: value('Key'), bytes: Number(value('Size')) || 0, last_modified: value('LastModified'), etag: value('ETag').replace(/"/g, '') };
       });
       const total_bytes = files.reduce((sum, item) => sum + item.bytes, 0);
-      return json({ provider: 'blomp-s3-compatible', files, total_bytes, capacity_bytes: 40 * 1024 * 1024 * 1024, truncated: /<IsTruncated>true<\\/IsTruncated>/.test(xml) });
+      return json({ provider: 'blomp-s3-compatible', files, total_bytes, capacity_bytes: 40 * 1024 * 1024 * 1024, truncated: xml.includes('<IsTruncated>true</IsTruncated>') });
     }
 
     if (url.pathname === '/s3/multipart/initiate' && request.method === 'POST') {
@@ -157,9 +157,9 @@ export default {
       const response = await s3Request(env, 'POST', key, 'uploads=', '');
       const xml = await response.text();
       if (!response.ok) return json({ error: 'Blomp multipart initiation failed.', status: response.status, response_excerpt: xml.slice(0, 400) }, 502);
-      const match = xml.match(/<UploadId>([\\s\\S]*?)<\\/UploadId>/);
-      if (!match) return json({ error: 'Blomp did not return a multipart upload ID.', response_excerpt: xml.slice(0, 400) }, 502);
-      return json({ key, upload_id: match[1], provider: 'blomp-s3-compatible', part_size: 8 * 1024 * 1024 });
+      const uploadId = xml.split('<UploadId>')[1]?.split('</UploadId>')[0];
+      if (!uploadId) return json({ error: 'Blomp did not return a multipart upload ID.', response_excerpt: xml.slice(0, 400) }, 502);
+      return json({ key, upload_id: uploadId, provider: 'blomp-s3-compatible', part_size: 8 * 1024 * 1024 });
     }
 
     if (url.pathname === '/s3/multipart/part' && request.method === 'POST') {

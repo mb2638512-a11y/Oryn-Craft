@@ -1,0 +1,30 @@
+import 'expo-sqlite/localStorage/install';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+let client: SupabaseClient | null = null;
+
+export function isSupabaseConfigured(): boolean {
+  return Boolean(supabaseUrl && supabasePublishableKey);
+}
+
+export function getSupabase(): SupabaseClient {
+  if (!supabaseUrl || !supabasePublishableKey) {
+    throw new Error('Supabase is not configured. Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY to your local .env file.');
+  }
+
+  if (!client) {
+    client = createClient(supabaseUrl, supabasePublishableKey, {
+      auth: {
+        storage: localStorage,
+        autoRefreshToken: true,
+        persistSession: true,
+        detectSessionInUrl: false,
+      },
+    });
+  }
+
+  return client;
+}

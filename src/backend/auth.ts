@@ -1,6 +1,6 @@
 import { getSupabase } from './client';
 
-async function ensureOwnProfile() {
+export async function ensureOwnProfile() {
   const supabase = getSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return;
@@ -16,7 +16,7 @@ export async function signUpWithEmail(email: string, password: string, displayNa
   const { data, error } = await supabase.auth.signUp({
     email: email.trim().toLowerCase(),
     password,
-    options: { data: { display_name: displayName.trim() } },
+    options: { data: { display_name: displayName.trim() }, emailRedirectTo: 'oryn-craft://auth/callback' },
   });
   if (error) throw error;
 

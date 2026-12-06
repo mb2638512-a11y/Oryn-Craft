@@ -78,6 +78,7 @@ jobs:
       - name: Validate production JavaScript bundle
         run: npx expo export --platform android --output-dir dist
       - name: Prepare stable Android release signing key
+        id: signing
         env:
           ORYN_ANDROID_KEYSTORE_BASE64: ${{ secrets.ORYN_ANDROID_KEYSTORE_BASE64 }}
           ORYN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ORYN_ANDROID_KEYSTORE_PASSWORD }}
@@ -85,26 +86,34 @@ jobs:
           ORYN_ANDROID_KEY_PASSWORD: ${{ secrets.ORYN_ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${ORYN_ANDROID_KEYSTORE_BASE64}" ] || [ -z "${ORYN_ANDROID_KEYSTORE_PASSWORD}" ] || [ -z "${ORYN_ANDROID_KEY_ALIAS}" ] || [ -z "${ORYN_ANDROID_KEY_PASSWORD}" ]; then
-            echo "::error::Add ORYN_ANDROID_KEYSTORE_BASE64, ORYN_ANDROID_KEYSTORE_PASSWORD, ORYN_ANDROID_KEY_ALIAS and ORYN_ANDROID_KEY_PASSWORD repository secrets before publishing update APKs."
-            exit 1
+          if [ -n "${ORYN_ANDROID_KEYSTORE_BASE64}" ] && [ -n "${ORYN_ANDROID_KEYSTORE_PASSWORD}" ] && [ -n "${ORYN_ANDROID_KEY_ALIAS}" ] && [ -n "${ORYN_ANDROID_KEY_PASSWORD}" ]; then
+            printf '%s' "${ORYN_ANDROID_KEYSTORE_BASE64}" | base64 --decode > oryn-release.keystore
+            test -s oryn-release.keystore
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "Stable release signing key is configured."
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Stable release signing secrets are not configured. This run will build a test APK only; no update release will be published."
           fi
-          printf '%s' "${ORYN_ANDROID_KEYSTORE_BASE64}" | base64 --decode > oryn-release.keystore
-          test -s oryn-release.keystore
       - name: Generate Android project
         run: npx expo prebuild --platform android --clean --no-install
       - name: Build release APK with embedded React Native JS bundle
         working-directory: android
         env:
+          ORYN_ANDROID_SIGNING_READY: ${{ steps.signing.outputs.ready }}
           ORYN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ORYN_ANDROID_KEYSTORE_PASSWORD }}
           ORYN_ANDROID_KEY_ALIAS: ${{ secrets.ORYN_ANDROID_KEY_ALIAS }}
           ORYN_ANDROID_KEY_PASSWORD: ${{ secrets.ORYN_ANDROID_KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a \
-            -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/oryn-release.keystore" \
-            -Pandroid.injected.signing.store.password="$ORYN_ANDROID_KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$ORYN_ANDROID_KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$ORYN_ANDROID_KEY_PASSWORD"
+          if [ "$ORYN_ANDROID_SIGNING_READY" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a \
+              -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/oryn-release.keystore" \
+              -Pandroid.injected.signing.store.password="$ORYN_ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ORYN_ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ORYN_ANDROID_KEY_PASSWORD"
+          else
+            ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+          fi
       - name: Verify APK signature, package, compatibility and embedded JS bundle
         run: |
           set -euo pipefail
@@ -126,6 +135,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish direct APK download on GitHub Releases
+        if: steps.signing.outputs.ready == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: oryn-v${{ steps.version.outputs.app_version }}-arm64-build-${{ github.run_number }}

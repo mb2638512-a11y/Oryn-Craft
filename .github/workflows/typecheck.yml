@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main, design/faymas-inspired-gallery]
+    branches: [main, web, android, design/faymas-inspired-gallery]
   pull_request:
     branches: [main]
 

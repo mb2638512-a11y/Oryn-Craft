@@ -5,7 +5,7 @@ import { getSupabase } from './src/backend/client';
 import CloudOnlyApp from './CloudOnlyApp';
 import AccountHub from './src/backend/AccountHub';
 
-type Section = 'workspace' | 'discover' | 'profile';
+// Browser-first responsive shell; Android continues to use CloudOnlyApp directly.\ntype Section = 'workspace' | 'discover' | 'profile';
 const purple = '#A98AF5';
 const ink = '#171322';
 const muted = '#817A91';

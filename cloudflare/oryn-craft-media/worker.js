@@ -106,7 +106,7 @@ export default {
     if (url.pathname === '/health' && request.method === 'GET') {
       return json({ ok: true, configured: ready(env), provider: 'cloudinary' });
     }
-    if (!['/sign', '/assets', '/s3/sign', '/s3/objects', '/s3/check'].includes(url.pathname)) return json({ error: 'Not found' }, 404);
+    if (!['/sign', '/assets', '/s3/sign', '/s3/objects', '/s3/check', '/s3/download'].includes(url.pathname)) return json({ error: 'Not found' }, 404);
     if ((['/sign', '/assets'].includes(url.pathname) && !ready(env)) || (url.pathname.startsWith('/s3/') && !s3Ready(env))) return json({ error: 'Requested media provider is not configured.' }, 503);
 
     const user = await authenticate(request, env);
@@ -129,6 +129,13 @@ export default {
       const key = 'oryn-craft/' + user.id + '/' + folder + '/' + crypto.randomUUID() + '-' + safeName;
       const uploadUrl = await presignS3(env, 'PUT', key, 900);
       return json({ provider: 'blomp-s3-compatible', bucket: env.BLOMP_S3_BUCKET, key, upload_url: uploadUrl, method: 'PUT', headers: { 'Content-Type': body.contentType }, expires_in: 900 });
+    }
+
+    if (url.pathname === '/s3/download' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      const key = body && body.key || '';
+      if (!key.startsWith('oryn-craft/' + user.id + '/')) return json({ error: 'You can only access your own storage objects.' }, 403);
+      return json({ provider: 'blomp-s3-compatible', key, download_url: await presignS3(env, 'GET', key, 900), expires_in: 900 });
     }
 
     if (url.pathname === '/s3/objects' && request.method === 'DELETE') {

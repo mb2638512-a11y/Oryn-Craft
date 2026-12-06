@@ -3,9 +3,6 @@ name: ORYN Craft web build
 on:
   push:
     branches: [web, testing]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -17,13 +14,11 @@ concurrency:
 
 jobs:
   web:
-    name: Export browser app
+    name: Export and validate browser app
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -31,10 +26,27 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Install Expo web platform dependencies
         run: npx expo install react-dom react-native-web
-      - name: Prepare shared P2P package for bundling
-        run: npm run prepare:p2p:android
-      - name: Export web app
-        run: npx expo export --platform web --output-dir dist-web
+      - name: Restore Expo SDK 56 SQLite WebAssembly asset
+        run: |
+          set -euo pipefail
+          SQLITE_WEB_DIR=node_modules/expo-sqlite/web/wa-sqlite
+          mkdir -p "$SQLITE_WEB_DIR"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://raw.githubusercontent.com/expo/expo/sdk-56/packages/expo-sqlite/web/wa-sqlite/wa-sqlite.wasm \
+            --output "$SQLITE_WEB_DIR/wa-sqlite.wasm"
+          test -s "$SQLITE_WEB_DIR/wa-sqlite.wasm"
+          echo "Expo SDK 56 SQLite WASM asset restored."
+      - name: Validate TypeScript
+        run: npm run typecheck
+      - name: Export browser app
+        run: npm run web:build
+      - name: Verify static web output and security headers
+        run: |
+          test -s dist-web/index.html
+          test -s dist-web/_headers
+          grep -q 'Cross-Origin-Embedder-Policy: credentialless' dist-web/_headers
+          grep -q 'Cross-Origin-Opener-Policy: same-origin' dist-web/_headers
+          echo "Web export and hosting headers verified."
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:

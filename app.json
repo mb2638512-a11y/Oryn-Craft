@@ -6,10 +6,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": [
-      "oryn-craft",
-      "oryn",
-      "elaris",
-      "adnanprompts"
+      "oryn-craft"
     ],
     "android": {
       "package": "com.oryncraft",
@@ -19,13 +16,8 @@
         "backgroundColor": "#080A12"
       },
       "permissions": [
-        "android.permission.ACCESS_NETWORK_STATE",
-        "android.permission.ACCESS_WIFI_STATE",
-        "android.permission.CHANGE_WIFI_MULTICAST_STATE",
-        "android.permission.FOREGROUND_SERVICE",
-        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
-        "android.permission.POST_NOTIFICATIONS",
-        "android.permission.WAKE_LOCK"
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
       ]
     },
     "plugins": [
@@ -36,15 +28,6 @@
           "photosPermission": "Allow ORYN Craft to attach images to your prompts.",
           "cameraPermission": false,
           "microphonePermission": false
-        }
-      ],
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Allow ORYN Craft to scan library connection QR codes.",
-          "microphonePermission": false,
-          "recordAudioAndroid": false,
-          "barcodeScannerEnabled": true
         }
       ],
       "expo-secure-store",
@@ -60,6 +43,10 @@
         }
       ]
     ],
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    }
   }
 }

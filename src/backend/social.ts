@@ -157,6 +157,29 @@ export async function uploadCreatorMedia(uri: string, fileName: string, contentT
   const maxBytes = contentType.startsWith('video/') ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
   if (blob.size > maxBytes) throw new Error('Cloudinary upload limit exceeded for this file type.');
   const resourceType = contentType.startsWith('video/') ? 'video' : 'image';
+  if (folder === 'studio-attachments') {
+    const signed = await mediaWorkerRequest('/s3/sign', session.access_token, {
+      filename: fileName || 'prompt-attachment', contentType, size: blob.size, folder,
+    });
+    const stored = await fetch(signed.upload_url, {
+      method: 'PUT', headers: { 'Content-Type': contentType }, body: blob,
+    });
+    if (!stored.ok) throw new Error('Cloud attachment upload failed (' + stored.status + ').');
+    const { error: indexError } = await supabase.from('blomp_objects').insert({
+      user_id: session.user.id, object_key: signed.key, file_name: fileName || 'prompt-attachment',
+      content_type: contentType, bytes: blob.size,
+    });
+    if (indexError) {
+      try { await mediaWorkerRequest('/s3/objects', session.access_token, { key: signed.key }, 'DELETE'); } catch {}
+      throw new Error('Attachment uploaded but its cloud index could not be saved: ' + indexError.message);
+    }
+    const download = await mediaWorkerRequest('/s3/download', session.access_token, { key: signed.key });
+    return {
+      path: 'blomp:' + signed.key, public_id: 'blomp:' + signed.key,
+      url: download.download_url, type: resourceType, name: fileName,
+      bytes: blob.size,
+    };
+  }
   const signed = await mediaWorkerRequest('/sign', session.access_token, { folder, fileName, contentType, resourceType });
   const form = new FormData();
   form.append('file', blob as any, fileName || 'upload');
@@ -332,7 +355,11 @@ export async function deleteCreatorMedia(assetPath: string, resourceType: 'image
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user || !session.access_token) throw new Error('Sign in before deleting media.');
   if (assetPath.startsWith('blomp:')) {
-    await mediaWorkerRequest('/s3/objects', session.access_token, { key: assetPath.slice('blomp:'.length) }, 'DELETE');
+    const key = assetPath.slice('blomp:'.length);
+    await mediaWorkerRequest('/s3/objects', session.access_token, { key }, 'DELETE');
+    const { error } = await supabase.from('blomp_objects').delete()
+      .eq('user_id', session.user.id).eq('object_key', key);
+    if (error) throw error;
     return;
   }
   if (!assetPath.startsWith('http') && assetPath.startsWith(session.user.id + '/')) {

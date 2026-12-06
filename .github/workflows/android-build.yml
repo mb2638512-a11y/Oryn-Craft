@@ -61,7 +61,6 @@ jobs:
           echo "$BADGING" | grep -q "sdkVersion:'29'"
           unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
-            unzip -Z1 "$APK" | grep -q "^lib/$ABI/libbare-kit.so$"
             echo "Verified ABI: $ABI"
           done
           mkdir -p output

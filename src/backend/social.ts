@@ -1,0 +1,108 @@
+import { getSupabase } from './client';
+
+export type PublishPromptInput = {
+  title: string;
+  prompt_body: string;
+  category?: string;
+  tags?: string[];
+  negative_prompt?: string | null;
+  media?: Array<{ path: string; type: 'image' | 'video'; name?: string }>;
+  visibility?: 'public' | 'unlisted' | 'private';
+};
+
+export async function publishPrompt(input: PublishPromptInput) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in before publishing.');
+  const { data, error } = await supabase.from('creator_posts').insert({
+    user_id: user.id,
+    title: input.title.trim(),
+    prompt_body: input.prompt_body,
+    category: input.category || 'Other',
+    tags: input.tags || [],
+    negative_prompt: input.negative_prompt || null,
+    media: input.media || [],
+    visibility: input.visibility || 'public',
+  }).select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function getPublicFeed(limit = 30, from = 0) {
+  const { data, error } = await getSupabase()
+    .from('creator_posts')
+    .select('*, profiles:user_id(id, username, display_name, avatar_path)')
+    .eq('visibility', 'public')
+    .order('created_at', { ascending: false })
+    .range(from, from + limit - 1);
+  if (error) throw error;
+  return data;
+}
+
+export async function getFollowingFeed(limit = 30, from = 0) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in to view your following feed.');
+  const { data: follows, error: followError } = await supabase
+    .from('follows').select('following_id').eq('follower_id', user.id);
+  if (followError) throw followError;
+  const ids = (follows || []).map((item) => item.following_id);
+  if (!ids.length) return [];
+  const { data, error } = await supabase.from('creator_posts')
+    .select('*, profiles:user_id(id, username, display_name, avatar_path)')
+    .eq('visibility', 'public').in('user_id', ids)
+    .order('created_at', { ascending: false }).range(from, from + limit - 1);
+  if (error) throw error;
+  return data;
+}
+
+export async function followCreator(creatorId: string) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in to follow creators.');
+  if (user.id === creatorId) throw new Error('You cannot follow yourself.');
+  const { error } = await supabase.from('follows').insert({ follower_id: user.id, following_id: creatorId });
+  if (error && error.code !== '23505') throw error;
+}
+
+export async function unfollowCreator(creatorId: string) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in to unfollow creators.');
+  const { error } = await supabase.from('follows').delete()
+    .eq('follower_id', user.id).eq('following_id', creatorId);
+  if (error) throw error;
+}
+
+export async function togglePostLike(postId: string, liked: boolean) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in to like posts.');
+  const query = supabase.from('post_likes');
+  const result = liked
+    ? await query.delete().eq('post_id', postId).eq('user_id', user.id)
+    : await query.insert({ post_id: postId, user_id: user.id });
+  if (result.error) throw result.error;
+}
+
+export async function addPostComment(postId: string, body: string) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in to comment.');
+  const { data, error } = await supabase.from('post_comments')
+    .insert({ post_id: postId, user_id: user.id, body: body.trim() })
+    .select().single();
+  if (error) throw error;
+  return data;
+}
+
+export async function createBoard(title: string, description = '', visibility: 'public' | 'private' = 'private') {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in to create boards.');
+  const { data, error } = await supabase.from('boards')
+    .insert({ user_id: user.id, title: title.trim(), description, visibility })
+    .select().single();
+  if (error) throw error;
+  return data;
+}

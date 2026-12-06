@@ -14,7 +14,9 @@
     "prepare:p2p:android": "npm run build:p2p && npm run bundle:p2p:android && npm run link:p2p:android",
     "prestart": "npm run prepare:p2p:android",
     "preandroid": "npm run prepare:p2p:android",
-    "eas-build-post-install": "npm run prepare:p2p:android"
+    "eas-build-post-install": "npm run prepare:p2p:android",
+    "web:dev": "expo start --web",
+    "web:build": "expo export --platform web --output-dir dist-web"
   },
   "dependencies": {
     "expo": "~56.0.18",

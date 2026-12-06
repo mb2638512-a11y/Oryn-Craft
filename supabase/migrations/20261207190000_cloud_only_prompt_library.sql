@@ -78,7 +78,7 @@ create policy "Users can delete their own prompt versions"
 create or replace function public.publish_library_prompt(p_prompt_id uuid)
 returns uuid
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 declare

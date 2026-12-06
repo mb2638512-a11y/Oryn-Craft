@@ -24,6 +24,8 @@ export default function CloudOnlyApp() {
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
   const [confirmPassword,setConfirmPassword] = useState('');
+  const [newPassword,setNewPassword] = useState('');
+  const [passwordRecovery,setPasswordRecovery] = useState(false);
   const [authProvider,setAuthProvider] = useState<'supabase'|'firebase'>('supabase');
   const [authMode,setAuthMode] = useState<'signin'|'signup'>('signin');
   const [authBusy,setAuthBusy] = useState(false);
@@ -70,7 +72,10 @@ export default function CloudOnlyApp() {
     void supabase.auth.getSession().then(({data}) => { if(active) setSession(data.session); });
     void Linking.getInitialURL().then(handleUrl);
     const linkSubscription = Linking.addEventListener('url',event => { void handleUrl(event.url); });
-    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next) => { setSession(next); });
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((event,next) => {
+      setSession(next);
+      if(event==='PASSWORD_RECOVERY') setPasswordRecovery(true);
+    });
     return () => { active = false; linkSubscription.remove(); subscription.unsubscribe(); };
   }, []);
 
@@ -139,6 +144,18 @@ export default function CloudOnlyApp() {
         Alert.alert('Check your email','Supabase sent a password reset link.');
       }
     } catch(error) { Alert.alert('Password reset failed',error instanceof Error?error.message:String(error)); }
+    finally { setAuthBusy(false); }
+  }
+  async function updateSupabasePassword() {
+    if(newPassword.length<8) return Alert.alert('Password too short','Use at least 8 characters.');
+    setAuthBusy(true);
+    try {
+      const {error}=await getSupabase().auth.updateUser({password:newPassword});
+      if(error) throw error;
+      setPasswordRecovery(false);
+      setNewPassword('');
+      Alert.alert('Password updated','Your Supabase password has been changed.');
+    } catch(error) { Alert.alert('Password update failed',error instanceof Error?error.message:String(error)); }
     finally { setAuthBusy(false); }
   }
   async function signOut() { await signOutFromBothAuthProviders(); clearEditor(); }
@@ -250,6 +267,8 @@ export default function CloudOnlyApp() {
     try { await saveCloudPrompt({...item,id:item.id,is_favorite:!item.is_favorite}); await refresh(); }
     catch(error) { Alert.alert('Update failed',String(error)); }
   }
+
+  if(passwordRecovery) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.authCard}><Text style={st.heading}>Choose a new Supabase password</Text><Text style={st.copy}>Your recovery link is verified. Set a new password to finish.</Text><Text style={st.label}>NEW PASSWORD</Text><TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor={palette.muted} style={st.input}/><Pressable disabled={authBusy} onPress={updateSupabasePassword} style={st.primary}><Text style={st.primaryText}>{authBusy?'Updating…':'Update password'}</Text></Pressable></View></SafeAreaView>;
 
   if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.brand}><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>CLOUD CREATOR WORKSPACE</Text></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom:32}}><View style={st.authCard}><Text style={st.heading}>Your prompts. Everywhere.</Text><Text style={st.copy}>Google uses Firebase. Email/password works with Firebase or Supabase. Your cloud workspace continues to use Supabase.</Text><GoogleSignInButton variant="dark" onError={error=>Alert.alert('Google sign-in failed',error.message)} style={{marginBottom:12}}/><Text style={[st.label,{textAlign:'center'}]}>OR USE EMAIL & PASSWORD</Text><View style={st.row}><Pressable onPress={()=>setAuthProvider('supabase')} style={[st.secondary,{flex:1,borderColor:authProvider==='supabase'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Supabase</Text></Pressable><Pressable onPress={()=>setAuthProvider('firebase')} style={[st.secondary,{flex:1,borderColor:authProvider==='firebase'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Firebase</Text></Pressable></View><View style={[st.row,{marginTop:10}]}><Pressable onPress={()=>setAuthMode('signin')} style={[st.secondary,{flex:1,borderColor:authMode==='signin'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Sign In</Text></Pressable><Pressable onPress={()=>setAuthMode('signup')} style={[st.secondary,{flex:1,borderColor:authMode==='signup'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Sign Up</Text></Pressable></View><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Text style={st.label}>PASSWORD</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor={palette.muted} style={st.input}/>{authMode==='signup'?<><Text style={st.label}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" placeholder="Repeat password" placeholderTextColor={palette.muted} style={st.input}/></>:null}<Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Please wait…':authMode==='signup'?'Create account':'Sign in'}</Text></Pressable>{authMode==='signin'?<Pressable disabled={authBusy} onPress={resetPassword}><Text style={st.link}>Forgot password?</Text></Pressable>:null}</View></ScrollView></SafeAreaView>;
 

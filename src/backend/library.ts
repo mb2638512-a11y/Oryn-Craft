@@ -47,6 +47,7 @@ export async function saveCloudPrompt(input: SaveCloudPromptInput): Promise<Clou
     collection: input.collection || '',
     is_favorite: Boolean(input.is_favorite),
     updated_at: new Date().toISOString(),
+    status: 'draft',
   };
 
   if (input.id) {

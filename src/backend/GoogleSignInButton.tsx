@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text } from 'react-native';
 import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
 import * as Google from 'expo-auth-session/providers/google';
 import * as WebBrowser from 'expo-web-browser';
-import { signInWithGoogleIdToken } from './firebaseAuth';
+import { signInWithGoogleIdToken, signInWithGooglePopup } from './firebaseAuth';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -25,9 +25,8 @@ export default function GoogleSignInButton({ onError, label = 'Continue with Goo
   }, { native: 'oryn-craft:/oauthredirect' });
 
   useEffect(() => {
-    if (response?.type !== 'success' || handled.current) return;
+    if (Platform.OS === 'web' || response?.type !== 'success' || handled.current) return;
     const idToken = response.authentication?.idToken || response.params?.id_token;
-    const accessToken = response.authentication?.accessToken || response.params?.access_token;
     if (!idToken) {
       handled.current = true;
       onError?.(new Error('Google sign-in completed without an ID token. Check the OAuth client IDs and redirect URI.'));
@@ -35,7 +34,7 @@ export default function GoogleSignInButton({ onError, label = 'Continue with Goo
     }
     handled.current = true;
     setBusy(true);
-    void signInWithGoogleIdToken(idToken, accessToken).catch(error => {
+    void signInWithGoogleIdToken(idToken).catch(error => {
       onError?.(error instanceof Error ? error : new Error(String(error)));
     }).finally(() => setBusy(false));
   }, [response, onError]);
@@ -45,9 +44,19 @@ export default function GoogleSignInButton({ onError, label = 'Continue with Goo
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      disabled={!request || busy}
-      onPress={() => { handled.current = false; void promptAsync(); }}
-      style={[styles.button, dark ? styles.dark : styles.light, (!request || busy) && styles.disabled, style]}
+      disabled={(Platform.OS !== 'web' && !request) || busy}
+      onPress={() => {
+        handled.current = false;
+        if (Platform.OS === 'web') {
+          setBusy(true);
+          void signInWithGooglePopup()
+            .catch(error => onError?.(error instanceof Error ? error : new Error(String(error))))
+            .finally(() => setBusy(false));
+        } else {
+          void promptAsync();
+        }
+      }}
+      style={[styles.button, dark ? styles.dark : styles.light, ((Platform.OS !== 'web' && !request) || busy) && styles.disabled, style]}
     >
       {busy ? <ActivityIndicator size="small" color={dark ? '#FFFFFF' : '#24212B'} /> : <Text style={[styles.googleMark, dark && styles.googleMarkDark]}>G</Text>}
       <Text style={[styles.text, dark && styles.textDark, textStyle]}>{busy ? 'Signing in…' : label}</Text>

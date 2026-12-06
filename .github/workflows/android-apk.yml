@@ -1,4 +1,4 @@
-name: Android APK
+name: ORYN Craft Android APK (ARM64)
 
 on:
   push:

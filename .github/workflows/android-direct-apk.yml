@@ -112,5 +112,5 @@ jobs:
           generate_release_notes: true
           body: |
             ARM64 release APK with the React Native JavaScript bundle embedded and verified.
-            If Android reports a signature conflict with an older ORYN Craft installation, uninstall the old copy first. Back up your library before uninstalling.
+            Install this update over the existing ORYN Craft app. With the same signing certificate, Android replaces the old version and keeps app data. Do not uninstall if Android reports a signature conflict; investigate the signing key first.
           files: output/*.apk

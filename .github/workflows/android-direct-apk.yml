@@ -1,3 +1,4 @@
+# Android release builds run on the dedicated android/testing branches or by manual dispatch; main pushes do not publish.
 name: ORYN Craft — signed Android APK download
 
 on:

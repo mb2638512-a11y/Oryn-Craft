@@ -124,7 +124,7 @@ const mediaUploadEndpoint = process.env.EXPO_PUBLIC_MEDIA_UPLOAD_ENDPOINT || 'ht
 
 async function mediaWorkerRequest(path: string, accessToken: string, body: Record<string, unknown>, method: 'POST' | 'DELETE' = 'POST') {
   if (!mediaUploadEndpoint) throw new Error('Cloudinary upload service abhi configure nahi hai. App update ke baad service endpoint set karna hoga.');
-  const response = await fetch(mediaUploadEndpoint.replace(/\\/$/, '') + path, {
+  const response = await fetch(mediaUploadEndpoint.replace(/\/$/, '') + path, {
     method,
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -135,12 +135,12 @@ async function mediaWorkerRequest(path: string, accessToken: string, body: Recor
 }
 
 function cloudinaryPublicIdFromUrl(value: string): string | null {
-  if (!/^https:\\/\\//i.test(value)) return null;
+  if (!/^https:\/\//i.test(value)) return null;
   try {
     const pathname = new URL(value).pathname;
-    const match = pathname.match(/\\/(?:image|video|raw)\\/upload\\/(?:v\\d+\\/)?(.+)$/);
+    const match = pathname.match(/\/(?:image|video|raw)\/upload\/(?:v\d+\/)?(.+)$/);
     if (!match) return null;
-    return match[1].replace(/\\.[a-zA-Z0-9]+$/, '');
+    return match[1].replace(/\.[a-zA-Z0-9]+$/, '');
   } catch { return null; }
 }
 

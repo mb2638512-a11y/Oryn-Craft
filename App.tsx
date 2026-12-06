@@ -930,7 +930,7 @@ async function saveStreamLab(){if(!db)return;const name=streamLabName.trim(),des
    <Text style={s.pageTitle}>Cloud Storage</Text><Text style={s.pageSub}>Keep your files backed up and accessible from your account.</Text>
    <View style={s.settingCard}>
     <View style={s.themeHeadingRow}><View style={{flex:1}}><Text style={s.settingTitle}>Your cloud files</Text><Text style={s.settingDesc}>Private files available only to your signed-in account.</Text></View><Text style={{fontSize:12,fontWeight:'900',color:blompStatus==='Available'?C.green:C.muted}}>{blompStatus}</Text></View>
-    {blompProgress&&<View style={{marginVertical:10}}><Text style={s.actionDesc}>Uploading · {blompProgress.percent}%</Text><View style={{height:7,borderRadius:8,backgroundColor:C.line,overflow:'hidden',marginTop:6}}><View style={{height:7,width:(blompProgress.percent+'%') as `${number}%`,backgroundColor:C.accent||C.green}}/></View></View>}
+    {blompProgress&&<View style={{marginVertical:10}}><Text style={s.actionDesc}>Uploading · {blompProgress.percent}%</Text><View style={{height:7,borderRadius:8,backgroundColor:C.line,overflow:'hidden',marginTop:6}}><View style={{height:7,width:(blompProgress.percent+'%') as `${number}%`,backgroundColor:C.purple}}/></View></View>}
     <View style={{flexDirection:'row',gap:8,marginTop:12}}>
      <Pressable disabled={blompBusy} onPress={()=>uploadToBlomp(false)} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center',opacity:blompBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>{blompBusy?'Working…':'＋ Upload file'}</Text></Pressable>
      <Pressable disabled={blompBusy} onPress={refreshBlompStorage} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center',opacity:blompBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>↻ Refresh</Text></Pressable>
@@ -939,7 +939,7 @@ async function saveStreamLab(){if(!db)return;const name=streamLabName.trim(),des
     <Text style={[s.actionDesc,{marginTop:12}]}>Your files are private to your account. If an upload is interrupted, you can select the same file to continue.</Text>
     {blompFiles.length===0?<Text style={[s.actionDesc,{marginTop:12}]}>No files yet. Upload a file to get started.</Text>:blompFiles.map(file=><View key={file.id} style={{paddingVertical:11,borderTopWidth:1,borderTopColor:C.line,flexDirection:'row',alignItems:'center',gap:8}}>
       <View style={{flex:1}}><Text numberOfLines={1} style={s.actionTitle}>{file.file_name}</Text><Text style={s.actionDesc}>{formatStorageBytes(Number(file.bytes))} · {new Date(file.created_at).toLocaleDateString()}</Text></View>
-      <Pressable onPress={()=>downloadBlompItem(file)} disabled={blompBusy} accessibilityLabel={'Download '+file.file_name}><Text style={{color:C.accent||C.green,fontWeight:'900',padding:8}}>↓</Text></Pressable>
+      <Pressable onPress={()=>downloadBlompItem(file)} disabled={blompBusy} accessibilityLabel={'Download '+file.file_name}><Text style={{color:C.purple,fontWeight:'900',padding:8}}>↓</Text></Pressable>
       <Pressable onPress={()=>removeBlompItem(file)} disabled={blompBusy} accessibilityLabel={'Delete '+file.file_name}><Text style={{color:C.red||'#D55',fontWeight:'900',padding:8}}>×</Text></Pressable>
      </View>)}
    </View>

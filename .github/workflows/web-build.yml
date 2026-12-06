@@ -29,6 +29,16 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Install Expo web platform dependencies
         run: npx expo install react-dom react-native-web
+      - name: Restore Expo SDK 56 SQLite WebAssembly asset
+        run: |
+          set -euo pipefail
+          SQLITE_WEB_DIR=node_modules/expo-sqlite/web/wa-sqlite
+          mkdir -p "$SQLITE_WEB_DIR"
+          curl --fail --location --retry 3 --retry-delay 2 \\
+            https://raw.githubusercontent.com/expo/expo/sdk-56/packages/expo-sqlite/web/wa-sqlite/wa-sqlite.wasm \\
+            --output "$SQLITE_WEB_DIR/wa-sqlite.wasm"
+          test -s "$SQLITE_WEB_DIR/wa-sqlite.wasm"
+          echo "Expo SDK 56 SQLite WASM asset restored."
       - name: Validate TypeScript
         run: npm run typecheck
       - name: Export browser app

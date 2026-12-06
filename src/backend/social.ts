@@ -32,7 +32,7 @@ export async function getPublicFeed(limit = 30, from = 0) {
   const supabase = getSupabase();
   const { data: posts, error } = await supabase.from('creator_posts')
     .select('*').eq('visibility', 'public')
-    .order('created_at', { ascending: false }).range(from, from + limit - 1);
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + limit - 1);
   if (error) throw error;
   const userIds = [...new Set((posts || []).map((post) => post.user_id))];
   if (!userIds.length) return [];
@@ -54,7 +54,7 @@ export async function getFollowingFeed(limit = 30, from = 0) {
   if (!ids.length) return [];
   const { data: posts, error } = await supabase.from('creator_posts')
     .select('*').eq('visibility', 'public').in('user_id', ids)
-    .order('created_at', { ascending: false }).range(from, from + limit - 1);
+    .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + limit - 1);
   if (error) throw error;
   const { data: profiles, error: profileError } = await supabase.from('profiles')
     .select('id, username, display_name, avatar_path').in('id', ids);

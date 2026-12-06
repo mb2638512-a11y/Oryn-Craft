@@ -176,3 +176,20 @@ export async function deleteCreatorPost(postId: string) {
   const { error } = await supabase.from('creator_posts').delete().eq('id', postId).eq('user_id', user.id);
   if (error) throw error;
 }
+
+export async function recordPostView(postId: string) {
+  const { error } = await getSupabase().rpc('record_creator_post_view', { p_post_id: postId });
+  if (error) throw error;
+}
+
+export async function recordPostCopy(postId: string) {
+  const { error } = await getSupabase().rpc('record_creator_post_copy', { p_post_id: postId });
+  if (error) throw error;
+}
+
+export async function getPostMetrics(postIds: string[]) {
+  if (!postIds.length) return [];
+  const { data, error } = await getSupabase().rpc('get_creator_post_metrics', { p_post_ids: postIds });
+  if (error) throw error;
+  return data || [];
+}

@@ -5,7 +5,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as SQLite from 'expo-sqlite';
 import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
-import { uploadBlompFile } from './src/backend/social';
+import { uploadCreatorMedia } from './src/backend/social';
 
 type CloudAttachment = CloudPrompt['attachments'][number];
 const categories = ['AI','Coding','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
@@ -99,8 +99,8 @@ export default function CloudOnlyApp() {
     setUploading(true);
     try {
       const mime = asset.mimeType || (asset.type === 'video' ? 'video/mp4' : 'image/jpeg');
-      const uploaded = await uploadBlompFile(asset.uri,asset.name,mime,'studio-attachments');
-      const item:CloudAttachment = {path:uploaded.path,type:mime.startsWith('video/')?'video':'image',name:uploaded.name,content_type:uploaded.content_type,bytes:uploaded.bytes};
+      const uploaded = await uploadCreatorMedia(asset.uri,asset.name,mime,'studio-attachments');
+      const item:CloudAttachment = {path:uploaded.path,url:uploaded.url,public_id:uploaded.public_id,type:uploaded.type,name:uploaded.name,content_type:mime,bytes:uploaded.bytes};
       setAttachments(current => [...current,item]);
     } catch(error) { Alert.alert('Cloud upload failed',error instanceof Error?error.message:String(error)); }
     finally { setUploading(false); }
@@ -161,8 +161,8 @@ export default function CloudOnlyApp() {
               if (!item?.uri) continue;
               if (/^(https?:|blomp:)/i.test(item.uri)) media.push({path:item.uri,type:item.type==='video'?'video':'image',name:item.name});
               else {
-                const uploaded = await uploadBlompFile(item.uri,item.name || 'legacy-attachment',item.type==='video'?'video/mp4':'image/jpeg','studio-attachments');
-                media.push({path:uploaded.path,type:item.type==='video'?'video':'image',name:uploaded.name,content_type:uploaded.content_type,bytes:uploaded.bytes});
+                const uploaded = await uploadCreatorMedia(item.uri,item.name || 'legacy-attachment',item.type==='video'?'video/mp4':'image/jpeg','studio-attachments');
+                media.push({path:uploaded.path,url:uploaded.url,public_id:uploaded.public_id,type:uploaded.type,name:uploaded.name,content_type:item.type==='video'?'video/mp4':'image/jpeg',bytes:uploaded.bytes});
               }
             }
           } catch (error) { throw new Error('Could not migrate attachments for “'+(row.title||'untitled')+'”: '+String(error)); }
@@ -183,8 +183,8 @@ export default function CloudOnlyApp() {
               if (!item?.uri) continue;
               if (/^(https?:|blomp:)/i.test(item.uri)) media.push({path:item.uri,type:item.type==='video'?'video':'image',name:item.name});
               else {
-                const uploaded = await uploadBlompFile(item.uri,item.name || 'legacy-draft-attachment',item.type==='video'?'video/mp4':'image/jpeg','studio-attachments');
-                media.push({path:uploaded.path,type:item.type==='video'?'video':'image',name:uploaded.name,content_type:uploaded.content_type,bytes:uploaded.bytes});
+                const uploaded = await uploadCreatorMedia(item.uri,item.name || 'legacy-draft-attachment',item.type==='video'?'video/mp4':'image/jpeg','studio-attachments');
+                media.push({path:uploaded.path,url:uploaded.url,public_id:uploaded.public_id,type:uploaded.type,name:uploaded.name,content_type:item.type==='video'?'video/mp4':'image/jpeg',bytes:uploaded.bytes});
               }
             }
           } catch (error) { throw new Error('Could not migrate attachments for draft “'+(row.title||'untitled')+'”: '+String(error)); }

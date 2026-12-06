@@ -98,6 +98,7 @@ ORYN Craft includes an optional creator account and community hub backed by Supa
 - Google OAuth launch and deep-link callback (requires Google OAuth credentials/provider setup in Supabase and valid Android SHA-1 client configuration).
 - Public Discover and Following feeds with stable pagination, pull-to-refresh, browsable creator profiles, Follow/Unfollow, and a dedicated My Posts view for public, unlisted, and private posts.
 - Creator publishing/editing/deletion, likes, comments, boards, and activity notifications with bulk mark-as-read; profile fields and comment length are validated.
+- Persistent app top bar with a top-right creator avatar shortcut that opens the user's profile dashboard; profile photo upload (JPG/PNG/WebP), creator stats, My Posts, Boards and Notifications shortcuts.
 - Explicit publishing from the local library; private local prompts are not automatically synchronized.
 - Public creator media is uploaded to the `creator-media` bucket (25 MB per file; JPEG, PNG, WebP, GIF, MP4 and WebM). Private posts do not upload attached local media; changing an existing post to private removes its uploaded public media.
 

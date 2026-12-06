@@ -79,12 +79,14 @@ The Worker already has the Supabase project URL and publishable key as non-secre
 
 The same Worker now supports Blomp's S3-compatible endpoint using path-style addressing. The Blomp endpoint, region, bucket identifier and access credentials are stored only as Cloudflare Worker secrets; never add them to app environment variables, GitHub, or source files.
 
-- Worker routes: `POST /s3/sign` (short-lived upload URL), `POST /s3/download` (short-lived private download URL), `DELETE /s3/objects` (owner-scoped delete), and authenticated `GET /s3/check` (bucket listing/connection check).
+- Worker routes: `POST /s3/multipart/initiate`, `/s3/multipart/part`, `/s3/multipart/complete`, `/s3/multipart/abort`, `POST /s3/download`, `DELETE /s3/objects`, authenticated `GET /s3/check`, and `GET /s3/list` (owner-prefix object listing).
 - App backend exports `checkBlompStorage`, `uploadBlompFile`, `getBlompDownloadUrl`, and reuses `deleteCreatorMedia` for `blomp:` object references.
 - Uploads are private and keyed under `oryn-craft/<Supabase-user-id>/...`; the Worker validates the Supabase JWT and prevents cross-user reads/deletes.
-- Mobile helper currently limits a single file to 100 MiB to avoid loading huge files into app memory. The Worker presign endpoint accepts up to 5 GiB per single PUT; multipart/resumable uploads are not implemented yet.
+- The Settings screen includes a Blomp Storage Manager with connection status, indexed file list, quota meter, upload progress, download/share and delete actions.
+- Large uploads use 8 MiB S3 multipart chunks with up to three retries per part. Completed-part ETags and upload IDs are stored in Expo SecureStore so an interrupted upload can be resumed after selecting the same file again. The app reads the selected local file as a Blob before chunking, so very large files can still require substantial device memory; a native streaming file-part reader remains a future optimization.
+- Multipart upload follows S3 limits (up to 10,000 parts; 8 MiB parts in this client). The account itself remains limited to its 40 GB allocation; no storage provider can make this bucket unlimited. A single upload's practical ceiling is the remaining bucket capacity and Blomp's own account/API limits.
 - Blomp is an additional private object store, not a replacement for Cloudinary's image/video delivery. Existing public creator images/videos continue using Cloudinary.
-- Verify the live Blomp connection by signing into the app and calling the authenticated `/s3/check` route. A successful deploy and saved secrets do not alone prove that Blomp accepts the bucket/credentials or that a file upload works.
+- Live bucket acceptance, upload/download/delete and resume behavior still require an authenticated app session and a real test file. Worker deployment and secret presence alone do not prove that Blomp accepts the credentials or multipart API.
 
 ## Android install and updates
 Open **Settings → App updates → Check for updates** to reach the latest GitHub Release, then install its APK. Android replaces the installed app in place when the package ID and signing certificate match and the new `versionCode` is higher. This preserves app-private data; it does not require manual uninstall/reinstall.

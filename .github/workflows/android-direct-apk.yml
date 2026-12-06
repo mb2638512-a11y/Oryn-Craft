@@ -2,7 +2,7 @@ name: ORYN Craft — signed Android APK download
 
 on:
   push:
-    branches: [main, android-api28-full]
+    branches: [main, android]
     paths:
       - '.github/workflows/android-direct-apk.yml'
       - 'app.json'
@@ -61,6 +61,20 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build AlterSend P2P engine and link native addons
         run: npm run prepare:p2p:android
+      - name: Set monotonically increasing Android version code
+        id: version
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const p = require('./app.json');
+          const current = Number(p.expo.android.versionCode || 1);
+          const run = Number(process.env.GITHUB_RUN_NUMBER || 1);
+          p.expo.android.versionCode = Math.max(current + 1, run + 7);
+          fs.writeFileSync('app.json', JSON.stringify(p, null, 2));
+          console.log('Android versionCode:', p.expo.android.versionCode);
+          console.log('App version:', p.expo.version);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'app_version=' + p.expo.version + '\\n');
+          NODE
       - name: Validate production JavaScript bundle
         run: npx expo export --platform android --output-dir dist
       - name: Generate Android project
@@ -79,24 +93,24 @@ jobs:
           unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/libbare-kit.so$'
           mkdir -p output
-          cp "$APK" output/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk
+          cp "$APK" "output/ORYN-Craft-v${{ steps.version.outputs.app_version }}-Android10plus-ARM64-${{ github.run_number }}.apk"
           sha256sum output/*.apk
       - name: Upload verified ARM64 APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: oryn-craft-v1.0.6-arm64-bundled
-          path: output/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk
+          name: oryn-craft-arm64-bundled-${{ github.run_number }}
+          path: output/*.apk
           if-no-files-found: error
           retention-days: 30
       - name: Publish direct APK download on GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: oryn-v1.0.6-arm64-bundled-build-${{ github.run_number }}
-          name: ORYN Craft v1.0.6 — Android 10+ ARM64 bundled test build
+          tag_name: oryn-v${{ steps.version.outputs.app_version }}-arm64-build-${{ github.run_number }}
+          name: ORYN Craft v${{ steps.version.outputs.app_version }} — Android ARM64 update build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           prerelease: true
           generate_release_notes: true
           body: |
             ARM64 release APK with the React Native JavaScript bundle embedded and verified.
             If Android reports a signature conflict with an older ORYN Craft installation, uninstall the old copy first. Back up your library before uninstalling.
-          files: output/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk
+          files: output/*.apk

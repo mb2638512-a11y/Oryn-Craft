@@ -34,6 +34,71 @@ function ready(env) {
   return Boolean(env.SUPABASE_URL && env.SUPABASE_ANON_KEY && env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
 }
 
+function s3Ready(env) {
+  return Boolean(env.BLOMP_S3_ENDPOINT && env.BLOMP_S3_REGION && env.BLOMP_S3_BUCKET && env.BLOMP_S3_ACCESS_KEY_ID && env.BLOMP_S3_SECRET_ACCESS_KEY);
+}
+
+const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha256 = async (value) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+async function hmac(key, value, raw = false) {
+  const cryptoKey = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const result = await crypto.subtle.sign('HMAC', cryptoKey, new TextEncoder().encode(value));
+  return raw ? new Uint8Array(result) : hex(result);
+}
+async function s3SigningKey(secret, date, region) {
+  const kDate = await hmac(new TextEncoder().encode('AWS4' + secret), date, true);
+  const kRegion = await hmac(kDate, region, true);
+  const kService = await hmac(kRegion, 's3', true);
+  return hmac(kService, 'aws4_request', true);
+}
+function awsEncode(value) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+}
+function amzDate(now = new Date()) {
+  return now.toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+}
+function s3ObjectUrl(env, key) {
+  const endpoint = new URL(env.BLOMP_S3_ENDPOINT);
+  const path = '/' + awsEncode(env.BLOMP_S3_BUCKET) + '/' + key.split('/').map(awsEncode).join('/');
+  return { endpoint, path, url: endpoint.origin + path };
+}
+async function presignS3(env, method, key, expires = 900) {
+  const { endpoint, path, url } = s3ObjectUrl(env, key);
+  const now = new Date();
+  const date = amzDate(now);
+  const day = date.slice(0, 8);
+  const scope = day + '/' + env.BLOMP_S3_REGION + '/s3/aws4_request';
+  const params = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': env.BLOMP_S3_ACCESS_KEY_ID + '/' + scope,
+    'X-Amz-Date': date,
+    'X-Amz-Expires': String(expires),
+    'X-Amz-SignedHeaders': 'host',
+  };
+  const query = Object.keys(params).sort().map((k) => awsEncode(k) + '=' + awsEncode(params[k])).join('&');
+  const canonical = [method, path, query, 'host:' + endpoint.host + '\\n', 'host', 'UNSIGNED-PAYLOAD'].join('\\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\\n');
+  const signature = await hmac(await s3SigningKey(env.BLOMP_S3_SECRET_ACCESS_KEY, day, env.BLOMP_S3_REGION), stringToSign);
+  return url + '?' + query + '&X-Amz-Signature=' + signature;
+}
+async function s3Request(env, method, key = '', query = '') {
+  const { endpoint, path } = s3ObjectUrl(env, key);
+  const now = new Date();
+  const date = amzDate(now);
+  const day = date.slice(0, 8);
+  const scope = day + '/' + env.BLOMP_S3_REGION + '/s3/aws4_request';
+  const canonicalQuery = query;
+  const payloadHash = await sha256('');
+  const canonicalHeaders = 'host:' + endpoint.host + '\\n' + 'x-amz-content-sha256:' + payloadHash + '\\n' + 'x-amz-date:' + date + '\\n';
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+  const canonical = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\\n');
+  const signature = await hmac(await s3SigningKey(env.BLOMP_S3_SECRET_ACCESS_KEY, day, env.BLOMP_S3_REGION), stringToSign);
+  const authorization = 'AWS4-HMAC-SHA256 Credential=' + env.BLOMP_S3_ACCESS_KEY_ID + '/' + scope + ', SignedHeaders=' + signedHeaders + ', Signature=' + signature;
+  const url = endpoint.origin + path + (canonicalQuery ? '?' + canonicalQuery : '');
+  return fetch(url, { method, headers: { Authorization: authorization, 'x-amz-date': date, 'x-amz-content-sha256': payloadHash } });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsHeaders });
@@ -41,11 +106,40 @@ export default {
     if (url.pathname === '/health' && request.method === 'GET') {
       return json({ ok: true, configured: ready(env), provider: 'cloudinary' });
     }
-    if (!['/sign', '/assets'].includes(url.pathname)) return json({ error: 'Not found' }, 404);
-    if (!ready(env)) return json({ error: 'Media service is not configured. Complete the Cloudinary Worker secrets first.' }, 503);
+    if (!['/sign', '/assets', '/s3/sign', '/s3/objects', '/s3/check'].includes(url.pathname)) return json({ error: 'Not found' }, 404);
+    if ((['/sign', '/assets'].includes(url.pathname) && !ready(env)) || (url.pathname.startsWith('/s3/') && !s3Ready(env))) return json({ error: 'Requested media provider is not configured.' }, 503);
 
     const user = await authenticate(request, env);
     if (!user) return json({ error: 'A valid ORYN Craft sign-in is required.' }, 401);
+
+    if (url.pathname === '/s3/check' && request.method === 'GET') {
+      const query = 'list-type=2&max-keys=1';
+      const response = await s3Request(env, 'GET', '', query);
+      const body = await response.text();
+      return json({ ok: response.ok, provider: 'blomp-s3-compatible', status: response.status, bucket_access: response.ok, response_excerpt: body.slice(0, 400) }, response.ok ? 200 : 502);
+    }
+
+    if (url.pathname === '/s3/sign' && request.method === 'POST') {
+      const body = await request.json().catch(() => null);
+      const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'application/pdf', 'text/plain', 'application/zip', 'application/octet-stream']);
+      if (!body || !allowed.has(body.contentType || '') || !Number.isFinite(body.size) || body.size <= 0 || body.size > 5 * 1024 * 1024 * 1024) return json({ error: 'Invalid file type or size. Maximum single PUT size is 5 GiB.' }, 400);
+      const folder = String(body.folder || 'files').replace(/[^a-zA-Z0-9/_-]/g, '').replace(/^\\/+|\\/+$/g, '');
+      if (!folder || folder.split('/').some((part) => part === '.' || part === '..')) return json({ error: 'Invalid storage folder.' }, 400);
+      const safeName = String(body.filename || 'upload.bin').split(/[\\\\/]/).pop().replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'upload.bin';
+      const key = 'oryn-craft/' + user.id + '/' + folder + '/' + crypto.randomUUID() + '-' + safeName;
+      const uploadUrl = await presignS3(env, 'PUT', key, 900);
+      return json({ provider: 'blomp-s3-compatible', bucket: env.BLOMP_S3_BUCKET, key, upload_url: uploadUrl, method: 'PUT', headers: { 'Content-Type': body.contentType }, expires_in: 900 });
+    }
+
+    if (url.pathname === '/s3/objects' && request.method === 'DELETE') {
+      const body = await request.json().catch(() => null);
+      const key = body && body.key || '';
+      if (!key.startsWith('oryn-craft/' + user.id + '/')) return json({ error: 'You can only delete your own storage objects.' }, 403);
+      const response = await s3Request(env, 'DELETE', key);
+      const responseText = await response.text();
+      if (!response.ok && response.status !== 404) return json({ error: 'Blomp object deletion failed.', status: response.status, response_excerpt: responseText.slice(0, 300) }, 502);
+      return json({ success: true, key, status: response.status });
+    }
 
     if (url.pathname === '/sign' && request.method === 'POST') {
       const body = await request.json().catch(() => null);

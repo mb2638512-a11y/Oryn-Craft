@@ -154,3 +154,25 @@ export async function getPostComments(postId: string) {
   if (error) throw error;
   return data || [];
 }
+
+export async function updateCreatorPost(postId: string, changes: { title: string; prompt_body: string; category: string; visibility: 'public' | 'unlisted' | 'private' }) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in before editing a post.');
+  const { error } = await supabase.from('creator_posts').update({
+    title: changes.title.trim(),
+    prompt_body: changes.prompt_body,
+    category: changes.category,
+    visibility: changes.visibility,
+    updated_at: new Date().toISOString(),
+  }).eq('id', postId).eq('user_id', user.id);
+  if (error) throw error;
+}
+
+export async function deleteCreatorPost(postId: string) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in before deleting a post.');
+  const { error } = await supabase.from('creator_posts').delete().eq('id', postId).eq('user_id', user.id);
+  if (error) throw error;
+}

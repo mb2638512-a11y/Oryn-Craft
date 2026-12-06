@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as DocumentPicker from 'expo-document-picker';
+import * as DocumentPicker from 'expo-document-picker';\nimport * as SQLite from 'expo-sqlite';
 import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
 import { uploadBlompFile } from './src/backend/social';
@@ -28,7 +28,7 @@ export default function CloudOnlyApp() {
   const [attachments,setAttachments] = useState<CloudAttachment[]>([]);
   const [filter,setFilter] = useState<'all'|'draft'|'published'|'favorites'>('all');
   const [query,setQuery] = useState('');
-  const [uploading,setUploading] = useState(false);
+  const [uploading,setUploading] = useState(false);\n  const [importing,setImporting] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -122,7 +122,68 @@ export default function CloudOnlyApp() {
       {text:'Delete',style:'destructive',onPress:async()=>{try{await deleteCloudPrompt(item.id);await refresh();}catch(error){Alert.alert('Delete failed',String(error));}}}
     ]);
   }
-  async function toggleFavorite(item:CloudPrompt) {
+
+  async function importLegacyLibrary() {
+    if (Platform.OS === 'web') return Alert.alert('Import on Android','Open ORYN Craft on the Android device that contains your old local library, then run this one-time cloud import.');
+    setImporting(true);
+    try {
+      const db = await SQLite.openDatabaseAsync('adnan-prompts.db');
+      const existing = await listCloudPrompts();
+      const known = new Set(existing.flatMap(item => item.tags.filter(tag => tag.startsWith('legacy-import:'))));
+      const tableRows = await db.getAllAsync<{name:string}>("SELECT name FROM sqlite_master WHERE type='table'");
+      const tables = new Set(tableRows.map(row => row.name));
+      let imported = 0, skipped = 0;
+      if (tables.has('prompts')) {
+        const rows = await db.getAllAsync<any>('SELECT * FROM prompts ORDER BY id ASC');
+        for (const row of rows) {
+          const marker = 'legacy-import:prompt:' + String(row.id);
+          if (known.has(marker)) { skipped++; continue; }
+          let media:CloudAttachment[] = [];
+          try {
+            const old = JSON.parse(row.attachments || '[]');
+            for (const item of old) {
+              if (!item?.uri) continue;
+              if (/^(https?:|blomp:)/i.test(item.uri)) media.push({path:item.uri,type:item.type==='video'?'video':'image',name:item.name});
+              else {
+                const uploaded = await uploadBlompFile(item.uri,item.name || 'legacy-attachment',item.type==='video'?'video/mp4':'image/jpeg','studio-attachments');
+                media.push({path:uploaded.path,type:item.type==='video'?'video':'image',name:uploaded.name,content_type:uploaded.content_type,bytes:uploaded.bytes});
+              }
+            }
+          } catch (error) { throw new Error('Could not migrate attachments for “'+(row.title||'untitled')+'”: '+String(error)); }
+          const oldTags = typeof row.tags === 'string' ? row.tags.split(',').map((x:string)=>x.trim()).filter(Boolean) : [];
+          await saveCloudPrompt({title:row.title || 'Imported prompt',prompt_body:row.body || '',category:row.category || 'Other',tags:[...oldTags,marker],negative_prompt:row.negative_prompt || '',attachments:media,collection:row.collection || '',is_favorite:Boolean(row.favorite)});
+          imported++;
+        }
+      }
+      if (tables.has('prompt_drafts')) {
+        const rows = await db.getAllAsync<any>('SELECT * FROM prompt_drafts ORDER BY updated_at ASC');
+        for (const row of rows) {
+          const marker = 'legacy-import:draft:' + String(row.id);
+          if (known.has(marker)) { skipped++; continue; }
+          let media:CloudAttachment[] = [];
+          try {
+            const old = JSON.parse(row.attachments || '[]');
+            for (const item of old) {
+              if (!item?.uri) continue;
+              if (/^(https?:|blomp:)/i.test(item.uri)) media.push({path:item.uri,type:item.type==='video'?'video':'image',name:item.name});
+              else {
+                const uploaded = await uploadBlompFile(item.uri,item.name || 'legacy-draft-attachment',item.type==='video'?'video/mp4':'image/jpeg','studio-attachments');
+                media.push({path:uploaded.path,type:item.type==='video'?'video':'image',name:uploaded.name,content_type:uploaded.content_type,bytes:uploaded.bytes});
+              }
+            }
+          } catch (error) { throw new Error('Could not migrate attachments for draft “'+(row.title||'untitled')+'”: '+String(error)); }
+          const oldTags = typeof row.tags === 'string' ? row.tags.split(',').map((x:string)=>x.trim()).filter(Boolean) : [];
+          await saveCloudPrompt({title:row.title || 'Imported draft',prompt_body:row.body || '',category:row.category || 'Other',tags:[...oldTags,marker],negative_prompt:row.negative_prompt || '',attachments:media,collection:row.collection || '',is_favorite:false});
+          imported++;
+        }
+      }
+      await db.closeAsync();
+      await refresh();
+      Alert.alert('Cloud import complete', imported+' items imported to your account. '+skipped+' previously imported items skipped. Your old local database was not deleted.');
+    } catch(error) { Alert.alert('Import incomplete',error instanceof Error?error.message:String(error)); }
+    finally { setImporting(false); }
+  }
+\n  async function toggleFavorite(item:CloudPrompt) {
     try { await saveCloudPrompt({...item,id:item.id,is_favorite:!item.is_favorite}); await refresh(); }
     catch(error) { Alert.alert('Update failed',String(error)); }
   }
@@ -147,7 +208,7 @@ export default function CloudOnlyApp() {
         </ScrollView>
       </KeyboardAvoidingView> : <>
         <View style={st.metrics}><View><Text style={st.metricNum}>{prompts.length}</Text><Text style={st.metricLabel}>CLOUD PROMPTS</Text></View><View><Text style={st.metricNum}>{prompts.filter(p=>p.status==='draft').length}</Text><Text style={st.metricLabel}>PRIVATE DRAFTS</Text></View><View><Text style={st.metricNum}>{prompts.filter(p=>p.status==='published').length}</Text><Text style={st.metricLabel}>PUBLISHED</Text></View></View>
-        <Pressable onPress={()=>openEditor()} style={st.primary}><Text style={st.primaryText}>＋ Create cloud prompt</Text></Pressable>
+        <Pressable onPress={()=>openEditor()} style={st.primary}><Text style={st.primaryText}>＋ Create cloud prompt</Text></Pressable>\n        {Platform.OS!=='web'?<Pressable disabled={importing} onPress={()=>void importLegacyLibrary()} style={st.secondary}><Text style={st.secondaryText}>{importing?'Importing old prompts…':'Import old on-device library to cloud'}</Text></Pressable>:null}
         <TextInput value={query} onChangeText={setQuery} placeholder="Search your cloud library…" placeholderTextColor={palette.muted} style={st.input}/>
         <View style={st.chips}>{(['all','draft','published','favorites'] as const).map(item=><Pressable key={item} onPress={()=>setFilter(item)} style={[st.chip,filter===item&&st.chipOn]}><Text style={st.chipText}>{item.toUpperCase()}</Text></Pressable>)}</View>
         {loading?<ActivityIndicator color={palette.purple} style={{marginTop:30}}/>:<FlatList data={visible} keyExtractor={item=>item.id} contentContainerStyle={{paddingBottom:40}} ListEmptyComponent={<Text style={st.empty}>No cloud prompts yet. Create your first draft.</Text>} renderItem={({item})=><View style={st.card}>

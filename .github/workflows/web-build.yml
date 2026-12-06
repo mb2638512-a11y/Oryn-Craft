@@ -1,0 +1,43 @@
+name: ORYN Craft web build
+
+on:
+  push:
+    branches: [main, web]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oryn-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Export browser app
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install project dependencies
+        run: npm install --no-audit --no-fund
+      - name: Install Expo web platform dependencies
+        run: npx expo install react-dom react-native-web
+      - name: Export web app
+        run: npx expo export --platform web --output-dir dist-web
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORYN-Craft-Web-${{ github.sha }}
+          path: dist-web/
+          if-no-files-found: error
+          retention-days: 14

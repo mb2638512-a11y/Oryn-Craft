@@ -1,4 +1,5 @@
 import { getSupabase } from './client';
+import * as FileSystem from 'expo-file-system/legacy';
 
 export type PublishPromptInput = {
   title: string;
@@ -216,6 +217,7 @@ async function currentBlompSession() {
 }
 
 /** Upload any file size supported by the 40 GB account using S3 multipart chunks. */
+
 export async function uploadBlompFile(
   uri: string,
   fileName: string,
@@ -226,61 +228,72 @@ export async function uploadBlompFile(
   onSession?: (session: BlompUploadSession | null) => void,
 ): Promise<BlompFileUpload> {
   const { supabase, session } = await currentBlompSession();
-  const response = await fetch(uri);
-  if (!response.ok) throw new Error('Could not read the selected local file.');
-  const blob = await response.blob();
-  if (!blob.size) throw new Error('Selected file is empty.');
+  const info = await FileSystem.getInfoAsync(uri);
+  if (!info.exists || !('size' in info) || !info.size) throw new Error('Selected file is missing or empty.');
+  const fileSize = info.size;
   const partSize = 8 * 1024 * 1024;
-  const totalParts = Math.ceil(blob.size / partSize);
+  const totalParts = Math.ceil(fileSize / partSize);
   if (totalParts > 10000) throw new Error('This file exceeds the S3 multipart limit of 10,000 parts.');
   const mime = contentType || 'application/octet-stream';
-  const initiated = await mediaWorkerRequest('/s3/multipart/initiate', session.access_token, {
+  const initiated = resumeSession || await mediaWorkerRequest('/s3/multipart/initiate', session.access_token, {
     filename: fileName || 'upload.bin', contentType: mime, folder,
   });
-  const uploadedParts: Array<{ part_number: number; etag: string }> = [];
-  try {
-    for (let part = 0; part < totalParts; part++) {
-      const chunk = blob.slice(part * partSize, Math.min(blob.size, (part + 1) * partSize));
-      let lastError: unknown = null;
-      let etag = '';
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          const signed = await mediaWorkerRequest('/s3/multipart/part', session.access_token, {
-            key: initiated.key, upload_id: initiated.upload_id, part_number: part + 1,
-          });
-          const partResponse = await fetch(signed.upload_url, {
-            method: 'PUT', headers: { 'Content-Type': mime }, body: chunk,
-          });
-          if (!partResponse.ok) throw new Error('Blomp part ' + (part + 1) + ' failed (' + partResponse.status + ').');
-          etag = (partResponse.headers.get('ETag') || partResponse.headers.get('etag') || '').replace(/^"|"$/g, '');
-          if (!etag) throw new Error('Blomp did not return an ETag for part ' + (part + 1) + '; multipart completion cannot be verified.');
-          lastError = null;
-          break;
-        } catch (error) { lastError = error; }
-      }
-      if (lastError) throw lastError instanceof Error ? lastError : new Error('Multipart upload failed.');
-      uploadedParts.push({ part_number: part + 1, etag });
-      const loaded = Math.min(blob.size, (part + 1) * partSize);
-      onProgress?.({ loaded, total: blob.size, percent: Math.round((loaded / blob.size) * 100), part: part + 1, parts: totalParts });
+  const uploadedParts: Array<{ part_number: number; etag: string }> = [...(initiated.parts || [])];
+  const persistSession = () => onSession?.({ key: initiated.key, upload_id: initiated.upload_id, parts: [...uploadedParts] });
+  persistSession();
+  for (let part = 0; part < totalParts; part++) {
+    if (uploadedParts.some((item) => item.part_number === part + 1)) continue;
+    const offset = part * partSize;
+    const length = Math.min(partSize, fileSize - offset);
+    let lastError: unknown = null;
+    let etag = '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const base64 = await FileSystem.readAsStringAsync(uri, {
+          encoding: FileSystem.EncodingType.Base64,
+          position: offset,
+          length,
+        });
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+        const chunk = new Blob([bytes], { type: mime });
+        const signed = await mediaWorkerRequest('/s3/multipart/part', session.access_token, {
+          key: initiated.key, upload_id: initiated.upload_id, part_number: part + 1,
+        });
+        const partResponse = await fetch(signed.upload_url, {
+          method: 'PUT', headers: { 'Content-Type': mime }, body: chunk,
+        });
+        if (!partResponse.ok) throw new Error('Blomp part ' + (part + 1) + ' failed (' + partResponse.status + ').');
+        etag = (partResponse.headers.get('ETag') || partResponse.headers.get('etag') || '').replace(/^"|"$/g, '');
+        if (!etag) throw new Error('Blomp did not return an ETag for part ' + (part + 1) + '; multipart completion cannot be verified.');
+        lastError = null;
+        break;
+      } catch (error) { lastError = error; }
     }
-    await mediaWorkerRequest('/s3/multipart/complete', session.access_token, {
-      key: initiated.key, upload_id: initiated.upload_id, parts: uploadedParts,
-    });
-  } catch (error) {
-    try { await mediaWorkerRequest('/s3/multipart/abort', session.access_token, { key: initiated.key, upload_id: initiated.upload_id }); } catch {}
-    throw error;
+    if (lastError) {
+      persistSession();
+      throw lastError instanceof Error ? lastError : new Error('Multipart upload failed. You can resume the completed parts.');
+    }
+    uploadedParts.push({ part_number: part + 1, etag });
+    persistSession();
+    const loaded = uploadedParts.reduce((sum, item) => sum + (item.part_number === totalParts ? fileSize - (totalParts - 1) * partSize : partSize), 0);
+    onProgress?.({ loaded, total: fileSize, percent: Math.round((loaded / fileSize) * 100), part: part + 1, parts: totalParts });
   }
+  await mediaWorkerRequest('/s3/multipart/complete', session.access_token, {
+    key: initiated.key, upload_id: initiated.upload_id, parts: uploadedParts.sort((a,b)=>a.part_number-b.part_number),
+  });
+  onSession?.(null);
   const { error: recordError } = await supabase.from('blomp_objects').insert({
     user_id: session.user.id, object_key: initiated.key, file_name: fileName || 'upload.bin',
-    content_type: mime, bytes: blob.size,
+    content_type: mime, bytes: fileSize,
   });
   if (recordError) {
     try { await mediaWorkerRequest('/s3/objects', session.access_token, { key: initiated.key }, 'DELETE'); } catch {}
     throw new Error('File uploaded but storage index could not be saved: ' + recordError.message);
   }
-  return { path: 'blomp:' + initiated.key, key: initiated.key, name: fileName || 'upload.bin', content_type: mime, bytes: blob.size, provider: 'blomp-s3-compatible' };
+  return { path: 'blomp:' + initiated.key, key: initiated.key, name: fileName || 'upload.bin', content_type: mime, bytes: fileSize, provider: 'blomp-s3-compatible' };
 }
-
 
 export async function abortBlompUpload(sessionInfo: BlompUploadSession) {
   const { session } = await currentBlompSession();

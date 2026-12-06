@@ -7,6 +7,8 @@ import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
 import { deleteCreatorMedia, deleteCreatorPost, uploadCreatorMedia } from './src/backend/social';
 import AccountHub from './src/backend/AccountHub';
+import GoogleSignInButton from './src/backend/GoogleSignInButton';
+import { signOutFromBothAuthProviders } from './src/backend/firebaseAuth';
 
 type CloudAttachment = CloudPrompt['attachments'][number];
 const categories = ['AI','Coding','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
@@ -96,7 +98,7 @@ export default function CloudOnlyApp() {
     } catch(error) { Alert.alert('Sign-in failed',error instanceof Error?error.message:String(error)); }
     finally { setAuthBusy(false); }
   }
-  async function signOut() { await getSupabase().auth.signOut(); clearEditor(); }
+  async function signOut() { await signOutFromBothAuthProviders(); clearEditor(); }
   async function addAttachment(asset:{uri:string;name:string;mimeType?:string|null;type?:'image'|'video'}) {
     setUploading(true);
     try {
@@ -206,7 +208,7 @@ export default function CloudOnlyApp() {
     catch(error) { Alert.alert('Update failed',String(error)); }
   }
 
-  if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.brand}><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>CLOUD CREATOR WORKSPACE</Text></View><View style={st.authCard}><Text style={st.heading}>Your prompts. Everywhere.</Text><Text style={st.copy}>Sign in to access one secure cloud library across Web and Android. Drafts save privately to your account; publish when you are ready.</Text><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Sending link…':'Send secure sign-in link'}</Text></Pressable></View></SafeAreaView>;
+  if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.brand}><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>CLOUD CREATOR WORKSPACE</Text></View><View style={st.authCard}><Text style={st.heading}>Your prompts. Everywhere.</Text><Text style={st.copy}>Continue with Google or use your existing email sign-in link. Your cloud library stays on Supabase.</Text><GoogleSignInButton variant="dark" onError={error=>Alert.alert('Google sign-in failed',error.message)} style={{marginBottom:12}}/><Text style={[st.label,{textAlign:'center'}]}>OR CONTINUE WITH EMAIL</Text><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Sending link…':'Send secure sign-in link'}</Text></Pressable></View></SafeAreaView>;
 
   return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>ONE CLOUD · WEB + ANDROID</Text></View><View style={st.row}><Pressable onPress={()=>setTab(value=>value==='library'?'community':'library')} style={st.secondary}><Text style={st.secondaryText}>{tab==='library'?'Community':'My Library'}</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View>
     <View style={st.content}>

@@ -50,7 +50,13 @@ export function getFirebaseAuth(): Auth {
 }
 
 export function subscribeToFirebaseAuth(listener: (user: User | null) => void) {
-  return onAuthStateChanged(getFirebaseAuth(), listener);
+  try {
+    return onAuthStateChanged(getFirebaseAuth(), listener);
+  } catch {
+    // Keep the app usable before Firebase public client config is supplied.
+    listener(null);
+    return () => undefined;
+  }
 }
 
 /** Web Google sign-in is Firebase-only; Supabase Google Auth is not involved. */

@@ -2,7 +2,7 @@ name: ORYN Craft web build
 
 on:
   push:
-    branches: [main, web]
+    branches: [main, web, design/faymas-inspired-gallery]
     paths-ignore:
       - '**.md'
       - 'docs/**'

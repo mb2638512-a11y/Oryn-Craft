@@ -18,7 +18,7 @@ export default function CloudOnlyApp() {
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
   const [publishing,setPublishing] = useState<string|null>(null);
-  const [editing,setEditing] = useState<CloudPrompt|null>(null);
+  const [editing,setEditing] = useState<CloudPrompt|null>(null);\n  const [editorOpen,setEditorOpen] = useState(false);
   const [title,setTitle] = useState('');
   const [body,setBody] = useState('');
   const [category,setCategory] = useState('AI');
@@ -131,7 +131,7 @@ export default function CloudOnlyApp() {
 
   return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>ONE CLOUD · WEB + ANDROID</Text></View><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View>
     <View style={st.content}>
-      {editing !== null || title || body ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
+      {editorOpen ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
         <ScrollView keyboardShouldPersistTaps="handled">
           <View style={st.row}><Text style={st.heading}>{editing?'Edit cloud prompt':'Create prompt'}</Text><Pressable onPress={clearEditor}><Text style={st.link}>Close</Text></Pressable></View>
           <Text style={st.label}>TITLE</Text><TextInput value={title} onChangeText={setTitle} placeholder="Prompt title" placeholderTextColor={palette.muted} style={st.input}/>

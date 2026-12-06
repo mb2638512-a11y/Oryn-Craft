@@ -229,6 +229,36 @@ export type Database = {
           },
         ]
       }
+      post_copies: {
+        Row: {
+          copied_at: string
+          id: string
+          post_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          copied_at?: string
+          id?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          copied_at?: string
+          id?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_copies_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "creator_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       post_likes: {
         Row: {
           created_at: string
@@ -249,6 +279,33 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "post_likes_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "creator_posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      post_views: {
+        Row: {
+          post_id: string
+          viewed_at: string
+          viewer_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          post_id: string
+          viewed_at?: string
+          viewer_id: string
+        }
+        Update: {
+          post_id?: string
+          viewed_at?: string
+          viewer_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_views_post_id_fkey"
             columns: ["post_id"]
             isOneToOne: false
             referencedRelation: "creator_posts"
@@ -292,7 +349,23 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_creator_post_metrics: {
+        Args: { p_post_ids: string[] }
+        Returns: {
+          copy_count: number
+          post_id: string
+          unique_copiers: number
+          view_count: number
+        }[]
+      }
+      record_creator_post_copy: {
+        Args: { p_post_id: string }
+        Returns: undefined
+      }
+      record_creator_post_view: {
+        Args: { p_post_id: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

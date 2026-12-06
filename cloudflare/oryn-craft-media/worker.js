@@ -91,7 +91,7 @@ async function s3Request(env, method, key = '', query = '') {
   const payloadHash = await sha256('');
   const canonicalHeaders = 'host:' + endpoint.host + '\n' + 'x-amz-content-sha256:' + payloadHash + '\n' + 'x-amz-date:' + date + '\n';
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
-  const canonical = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\\n');
+  const canonical = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
   const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\n');
   const signature = await hmac(await s3SigningKey(env.BLOMP_S3_SECRET_ACCESS_KEY, day, env.BLOMP_S3_REGION), stringToSign);
   const authorization = 'AWS4-HMAC-SHA256 Credential=' + env.BLOMP_S3_ACCESS_KEY_ID + '/' + scope + ', SignedHeaders=' + signedHeaders + ', Signature=' + signature;

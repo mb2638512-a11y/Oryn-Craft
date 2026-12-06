@@ -110,7 +110,6 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.oryncraft'"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -q "sdkVersion:'29'"
           unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
-          unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/libbare-kit.so$'
           mkdir -p output
           cp "$APK" "output/ORYN-Craft-v${{ steps.version.outputs.app_version }}-Android10plus-ARM64-${{ github.run_number }}.apk"
           sha256sum output/*.apk

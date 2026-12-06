@@ -144,3 +144,13 @@ export async function addPostToBoard(boardId: string, postId: string) {
   });
   if (error && error.code !== '23505') throw error;
 }
+
+export async function getPostComments(postId: string) {
+  const { data, error } = await getSupabase().from('post_comments')
+    .select('id, body, created_at, user_id')
+    .eq('post_id', postId)
+    .order('created_at', { ascending: true })
+    .limit(100);
+  if (error) throw error;
+  return data || [];
+}

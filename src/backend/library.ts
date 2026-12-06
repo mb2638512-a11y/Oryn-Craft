@@ -8,7 +8,7 @@ export type CloudPrompt = {
   category: string;
   tags: string[];
   negative_prompt: string;
-  attachments: Array<{ path: string; type: 'image' | 'video'; name?: string; content_type?: string; bytes?: number }>;
+  attachments: Array<{ path: string; url?: string; public_id?: string; type: 'image' | 'video'; name?: string; content_type?: string; bytes?: number }>;
   collection: string;
   is_favorite: boolean;
   usage_count: number;

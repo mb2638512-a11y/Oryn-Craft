@@ -117,26 +117,105 @@ export async function createBoard(title: string, description = '', visibility: '
   return data;
 }
 
-export async function uploadCreatorMedia(uri: string, fileName: string, contentType: string) {
+export type CreatorMediaFolder = 'avatars' | 'covers' | 'creator-posts' | 'studio-attachments';
+export type CreatorMediaUpload = { path: string; url: string; type: 'image' | 'video'; name: string; public_id: string; bytes?: number; width?: number; height?: number; duration?: number };
+
+const mediaUploadEndpoint = process.env.EXPO_PUBLIC_MEDIA_UPLOAD_ENDPOINT || '';
+
+async function mediaWorkerRequest(path: string, accessToken: string, body: Record<string, unknown>, method: 'POST' | 'DELETE' = 'POST') {
+  if (!mediaUploadEndpoint) throw new Error('Cloudinary upload service abhi configure nahi hai. App update ke baad service endpoint set karna hoga.');
+  const response = await fetch(mediaUploadEndpoint.replace(/\\/$/, '') + path, {
+    method,
+    headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload?.error || 'Cloud media service request failed (' + response.status + ').');
+  return payload;
+}
+
+function cloudinaryPublicIdFromUrl(value: string): string | null {
+  if (!/^https:\\/\\//i.test(value)) return null;
+  try {
+    const pathname = new URL(value).pathname;
+    const match = pathname.match(/\\/(?:image|video|raw)\\/upload\\/(?:v\\d+\\/)?(.+)$/);
+    if (!match) return null;
+    return match[1].replace(/\\.[a-zA-Z0-9]+$/, '');
+  } catch { return null; }
+}
+
+export async function uploadCreatorMedia(uri: string, fileName: string, contentType: string, folder: CreatorMediaFolder = 'creator-posts'): Promise<CreatorMediaUpload> {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in before uploading media.');
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user || !session.access_token) throw new Error('Sign in before uploading media.');
+  const allowedTypes = new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm']);
+  if (!allowedTypes.has(contentType)) throw new Error('This media format is not supported by creator uploads.');
   const response = await fetch(uri);
   if (!response.ok) throw new Error('Could not read the selected local media file.');
   const blob = await response.blob();
-  const allowedTypes = new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm']);
-  if (!allowedTypes.has(contentType)) throw new Error('This media format is not supported by creator uploads.');
-  if (blob.size > 25 * 1024 * 1024) throw new Error('Creator uploads are limited to 25 MB per file.');
-  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'upload';
-  const path = user.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + '-' + safeName;
-  const { error } = await supabase.storage.from('creator-media').upload(path, blob, {
-    contentType,
-    upsert: false,
-    cacheControl: '3600',
-  });
+  const maxBytes = contentType.startsWith('video/') ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
+  if (blob.size > maxBytes) throw new Error('Cloudinary upload limit exceeded for this file type.');
+  const resourceType = contentType.startsWith('video/') ? 'video' : 'image';
+  const signed = await mediaWorkerRequest('/sign', session.access_token, { folder, fileName, contentType, resourceType });
+  const form = new FormData();
+  form.append('file', blob as any, fileName || 'upload');
+  form.append('api_key', signed.api_key);
+  form.append('timestamp', String(signed.timestamp));
+  form.append('folder', signed.folder);
+  form.append('public_id', signed.public_id);
+  form.append('signature', signed.signature);
+  const uploadedResponse = await fetch(signed.upload_url, { method: 'POST', body: form });
+  const uploaded = await uploadedResponse.json().catch(() => ({}));
+  if (!uploadedResponse.ok || !uploaded.secure_url || !uploaded.public_id) {
+    throw new Error(uploaded?.error?.message || 'Cloudinary media upload failed.');
+  }
+  const record = {
+    owner_id: session.user.id,
+    provider: 'cloudinary',
+    public_id: uploaded.public_id,
+    resource_type: uploaded.resource_type || resourceType,
+    delivery_url: uploaded.secure_url,
+    folder,
+    original_filename: fileName,
+    content_type: contentType,
+    bytes: Number(uploaded.bytes) || blob.size,
+    width: uploaded.width || null,
+    height: uploaded.height || null,
+    duration: uploaded.duration || null,
+  };
+  const { error: recordError } = await supabase.from('media_assets').insert(record);
+  if (recordError) {
+    try { await mediaWorkerRequest('/assets', session.access_token, { public_id: uploaded.public_id, resource_type: uploaded.resource_type || resourceType }, 'DELETE'); } catch {}
+    throw new Error('Media uploaded but its secure ownership record could not be saved: ' + recordError.message);
+  }
+  return {
+    path: uploaded.public_id,
+    public_id: uploaded.public_id,
+    url: uploaded.secure_url,
+    type: resourceType,
+    name: fileName,
+    bytes: Number(uploaded.bytes) || blob.size,
+    width: uploaded.width,
+    height: uploaded.height,
+    duration: uploaded.duration,
+  };
+}
+
+export async function deleteCreatorMedia(assetPath: string, resourceType: 'image' | 'video' | 'raw' = 'image') {
+  if (!assetPath) return;
+  const supabase = getSupabase();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user || !session.access_token) throw new Error('Sign in before deleting media.');
+  // Backward compatibility for assets uploaded to the former Supabase Storage bucket.
+  if (!assetPath.startsWith('http') && assetPath.startsWith(session.user.id + '/')) {
+    const { error } = await supabase.storage.from('creator-media').remove([assetPath]);
+    if (error) throw error;
+    return;
+  }
+  const publicId = cloudinaryPublicIdFromUrl(assetPath) || assetPath;
+  await mediaWorkerRequest('/assets', session.access_token, { public_id: publicId, resource_type: resourceType }, 'DELETE');
+  const { error } = await supabase.from('media_assets').delete().eq('owner_id', session.user.id).eq('public_id', publicId);
   if (error) throw error;
-  const { data } = supabase.storage.from('creator-media').getPublicUrl(path);
-  return { path, url: data.publicUrl, type: contentType.startsWith('video/') ? 'video' as const : 'image' as const, name: fileName };
 }
 
 export async function addPostToBoard(boardId: string, postId: string) {
@@ -168,11 +247,10 @@ export async function updateCreatorPost(postId: string, changes: { title: string
   const { data: current, error: readError } = await supabase.from('creator_posts')
     .select('media').eq('id', postId).eq('user_id', user.id).single();
   if (readError) throw readError;
-  const media = Array.isArray(current.media) ? current.media as Array<{path?:string}> : [];
-  const mediaPaths = media.map((item) => item.path).filter((path): path is string => Boolean(path));
+  const media = Array.isArray(current.media) ? current.media as Array<{path?:string;type?:'image'|'video'}> : [];
+  const mediaPaths = media.filter((item): item is {path:string;type?:'image'|'video'} => Boolean(item.path));
   if (changes.visibility === 'private' && mediaPaths.length) {
-    const { error: mediaError } = await supabase.storage.from('creator-media').remove(mediaPaths);
-    if (mediaError) throw new Error('Could not make the attached public media private. The post was not changed.');
+    for (const item of mediaPaths) await deleteCreatorMedia(item.path, item.type === 'video' ? 'video' : 'image');
   }
   const { error } = await supabase.from('creator_posts').update({
     title: changes.title.trim(),
@@ -192,13 +270,12 @@ export async function deleteCreatorPost(postId: string) {
   const { data: current, error: readError } = await supabase.from('creator_posts')
     .select('media').eq('id', postId).eq('user_id', user.id).single();
   if (readError) throw readError;
-  const media = Array.isArray(current.media) ? current.media as Array<{path?:string}> : [];
-  const mediaPaths = media.map((item) => item.path).filter((path): path is string => Boolean(path));
+  const media = Array.isArray(current.media) ? current.media as Array<{path?:string;type?:'image'|'video'}> : [];
+  const mediaPaths = media.filter((item): item is {path:string;type?:'image'|'video'} => Boolean(item.path));
   const { error } = await supabase.from('creator_posts').delete().eq('id', postId).eq('user_id', user.id);
   if (error) throw error;
   if (mediaPaths.length) {
-    const { error: cleanupError } = await supabase.storage.from('creator-media').remove(mediaPaths);
-    if (cleanupError) throw new Error('Post deleted, but its uploaded media could not be cleaned up: ' + cleanupError.message);
+    for (const item of mediaPaths) await deleteCreatorMedia(item.path, item.type === 'video' ? 'video' : 'image');
   }
 }
 

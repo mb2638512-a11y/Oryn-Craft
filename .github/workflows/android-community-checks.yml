@@ -26,8 +26,6 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Prepare Android native addons and P2P bundle
-        run: npm run prepare:p2p:android
 
       - name: TypeScript validation
         run: npm run typecheck

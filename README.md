@@ -96,7 +96,8 @@ ORYN Craft includes an optional creator account and community hub backed by Supa
 - Email/password registration and login, email verification callback, password recovery, and password update.
 - Phone OTP UI (requires an SMS provider configured in Supabase; SMS delivery may incur provider charges).
 - Google OAuth launch and deep-link callback (requires Google OAuth credentials/provider setup in Supabase and valid Android SHA-1 client configuration).
-- Public creator feed, following feed, creator profiles, likes, comments, boards, and activity notifications.
+- Public Discover and Following feeds with stable pagination, pull-to-refresh, browsable creator profiles, Follow/Unfollow, and a dedicated My Posts view for public, unlisted, and private posts.
+- Creator publishing/editing/deletion, likes, comments, boards, and activity notifications with bulk mark-as-read; profile fields and comment length are validated.
 - Explicit publishing from the local library; private local prompts are not automatically synchronized.
 - Public creator media is uploaded to the `creator-media` bucket (25 MB per file; JPEG, PNG, WebP, GIF, MP4 and WebM). Private posts do not upload attached local media; changing an existing post to private removes its uploaded public media.
 
@@ -115,7 +116,8 @@ The app's Expo scheme already includes `oryn-craft`. Rebuild the native Android 
 - **Views** count unique signed-in accounts that explicitly open a post using **View**. Reopening the same post from the same account does not inflate the view count; the author's own views are excluded.
 - **Copies** count successful uses of the in-app **Copy prompt** action by other signed-in accounts. The author's own copies are excluded.
 - **Copied by** counts distinct signed-in accounts that copied the prompt at least once.
-- Counts are aggregated by database functions; raw view/copy event rows are not exposed to other users. Anonymous visitors and copying through external/manual methods are not counted.
+- Counts are aggregated by public SECURITY INVOKER RPC wrappers over privileged functions in the non-exposed `private` schema; raw view/copy event rows are not exposed to other users. Anonymous visitors and copying through external/manual methods are not counted.
+- Supabase Security Advisor returned zero findings at warning severity or above after moving the privileged analytics implementation out of the exposed API schema.
 
 
 ### Verification and testing

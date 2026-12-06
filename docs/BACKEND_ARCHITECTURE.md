@@ -19,14 +19,14 @@ ORYN Craft Web and ORYN Craft Android are two clients of the same backend deploy
 
 - `main` is the canonical source for shared backend contracts, Supabase migrations, RLS policies, generated database types and service integrations.
 - `web` contains browser UI, routing, web build configuration and browser-specific adapters. It must not introduce a second backend, Supabase project, database schema or auth tenant.
-- `android` contains native UI, Android permissions, local SQLite, device integrations and Android-specific adapters. It must not introduce a second backend, Supabase project, database schema or auth tenant.
+- `android` contains native UI, Android-specific adapters and a one-time legacy SQLite import only. Normal prompt storage and cross-device synchronization are cloud-only; no P2P or Nearby device transport is supported.
 - Both clients import shared services from `src/backend/` and target the same Supabase and Cloudflare endpoints.
 
 ## Data and account behavior
 
 Signing in with the same ORYN Craft account on Web and Android accesses the same server-side identity and cloud records. A profile, public creator post, follow, like, comment, board or cloud media ownership record created on one client is visible to the other client when allowed by the same RLS rules.
 
-The private offline prompt library remains local to each device/browser profile unless the user explicitly publishes or uploads data. Local SQLite is not the shared cloud database.
+Prompt drafts, edits, favorites, collections, versions and publication state are stored in the shared Supabase database. Saving a draft is a cloud write; publishing promotes that cloud prompt into the public creator community. Browser local storage or Android SecureStore is used only to persist authentication sessions, not prompt content. Existing Android SQLite data can be imported once through an explicit migration action; the legacy database is not silently erased.
 
 ## Security rules
 

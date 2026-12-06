@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
 import * as Google from 'expo-auth-session/providers/google';
-import { ResponseType } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { signInWithGoogleIdToken } from './firebaseAuth';
 
@@ -19,11 +18,10 @@ type Props = {
 export default function GoogleSignInButton({ onError, label = 'Continue with Google', variant = 'light', style, textStyle }: Props) {
   const [busy, setBusy] = useState(false);
   const handled = useRef(false);
-  const [request, response, promptAsync] = Google.useAuthRequest({
+  const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
     scopes: ['openid', 'profile', 'email'],
-    responseType: ResponseType.IdToken,
   });
 
   useEffect(() => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleProp, StyleSheet, Text, TextStyle, ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
 import * as Google from 'expo-auth-session/providers/google';
 import { ResponseType } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
@@ -30,13 +31,13 @@ export default function GoogleSignInButton({ onError, label = 'Continue with Goo
     const idToken = response.authentication?.idToken || response.params?.id_token;
     const accessToken = response.authentication?.accessToken || response.params?.access_token;
     if (!idToken) {
+      handled.current = true;
       onError?.(new Error('Google sign-in completed without an ID token. Check the OAuth client IDs and redirect URI.'));
       return;
     }
     handled.current = true;
     setBusy(true);
     void signInWithGoogleIdToken(idToken, accessToken).catch(error => {
-      handled?.current && (handled.current = false);
       onError?.(error instanceof Error ? error : new Error(String(error)));
     }).finally(() => setBusy(false));
   }, [response, onError]);

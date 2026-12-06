@@ -1,4 +1,3 @@
-import 'react-native-url-polyfill/auto';
 import { getSupabase } from './client';
 
 export type PublishPromptInput = {
@@ -30,14 +29,18 @@ export async function publishPrompt(input: PublishPromptInput) {
 }
 
 export async function getPublicFeed(limit = 30, from = 0) {
-  const { data, error } = await getSupabase()
-    .from('creator_posts')
-    .select('*, profiles:user_id(id, username, display_name, avatar_path)')
-    .eq('visibility', 'public')
-    .order('created_at', { ascending: false })
-    .range(from, from + limit - 1);
+  const supabase = getSupabase();
+  const { data: posts, error } = await supabase.from('creator_posts')
+    .select('*').eq('visibility', 'public')
+    .order('created_at', { ascending: false }).range(from, from + limit - 1);
   if (error) throw error;
-  return data;
+  const userIds = [...new Set((posts || []).map((post) => post.user_id))];
+  if (!userIds.length) return [];
+  const { data: profiles, error: profileError } = await supabase.from('profiles')
+    .select('id, username, display_name, avatar_path').in('id', userIds);
+  if (profileError) throw profileError;
+  const byId = new Map((profiles || []).map((profile) => [profile.id, profile]));
+  return (posts || []).map((post) => ({ ...post, profile: byId.get(post.user_id) || null }));
 }
 
 export async function getFollowingFeed(limit = 30, from = 0) {
@@ -49,12 +52,15 @@ export async function getFollowingFeed(limit = 30, from = 0) {
   if (followError) throw followError;
   const ids = (follows || []).map((item) => item.following_id);
   if (!ids.length) return [];
-  const { data, error } = await supabase.from('creator_posts')
-    .select('*, profiles:user_id(id, username, display_name, avatar_path)')
-    .eq('visibility', 'public').in('user_id', ids)
+  const { data: posts, error } = await supabase.from('creator_posts')
+    .select('*').eq('visibility', 'public').in('user_id', ids)
     .order('created_at', { ascending: false }).range(from, from + limit - 1);
   if (error) throw error;
-  return data;
+  const { data: profiles, error: profileError } = await supabase.from('profiles')
+    .select('id, username, display_name, avatar_path').in('id', ids);
+  if (profileError) throw profileError;
+  const byId = new Map((profiles || []).map((profile) => [profile.id, profile]));
+  return (posts || []).map((post) => ({ ...post, profile: byId.get(post.user_id) || null }));
 }
 
 export async function followCreator(creatorId: string) {

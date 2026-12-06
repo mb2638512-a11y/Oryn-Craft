@@ -5,7 +5,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as SQLite from 'expo-sqlite';
 import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
-import { uploadCreatorMedia } from './src/backend/social';
+import { deleteCreatorMedia, deleteCreatorPost, uploadCreatorMedia } from './src/backend/social';
 import AccountHub from './src/backend/AccountHub';
 
 type CloudAttachment = CloudPrompt['attachments'][number];
@@ -135,9 +135,9 @@ export default function CloudOnlyApp() {
     finally { setPublishing(null); }
   }
   function remove(item:CloudPrompt) {
-    Alert.alert('Delete cloud prompt?', 'This removes the prompt from your cloud library.',[
+    Alert.alert('Delete cloud prompt?', item.published_post_id ? 'This removes the prompt and its public community post, including its uploaded media.' : 'This removes the private cloud prompt and its uploaded media.',[
       {text:'Cancel',style:'cancel'},
-      {text:'Delete',style:'destructive',onPress:async()=>{try{await deleteCloudPrompt(item.id);await refresh();}catch(error){Alert.alert('Delete failed',String(error));}}}
+      {text:'Delete',style:'destructive',onPress:async()=>{try{if(item.published_post_id){await deleteCreatorPost(item.published_post_id);}else{for(const media of item.attachments)if(media.public_id)await deleteCreatorMedia(media.public_id,media.type);}await deleteCloudPrompt(item.id);await refresh();}catch(error){Alert.alert('Delete failed',error instanceof Error?error.message:String(error));}}}
     ]);
   }
 

@@ -78,10 +78,10 @@ export default function CloudOnlyApp() {
   }),[prompts,filter,query]);
 
   function clearEditor() {
-    setEditing(null); setTitle(''); setBody(''); setCategory('AI'); setTags(''); setNegative(''); setCollection(''); setAttachments([]);
+    setEditorOpen(false); setEditing(null); setTitle(''); setBody(''); setCategory('AI'); setTags(''); setNegative(''); setCollection(''); setAttachments([]);
   }
   function openEditor(item?:CloudPrompt) {
-    setEditing(item || null);
+    setEditorOpen(true); setEditing(item || null);
     setTitle(item?.title || ''); setBody(item?.prompt_body || ''); setCategory(item?.category || 'AI');
     setTags((item?.tags || []).join(', ')); setNegative(item?.negative_prompt || '');
     setCollection(item?.collection || ''); setAttachments(item?.attachments || []);

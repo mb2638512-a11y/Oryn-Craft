@@ -18,6 +18,14 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - Fill `{{variables}}` with values, preview the completed prompt, copy it or save it as a customized prompt
 - Local usage tracking, prompt version history, starter templates and JSON backup export/import
 
+## Creative workspace
+
+- **Moodboard Studio:** select saved image/video prompts and save the selection as a reusable local collection. A local creative-direction brief can be assembled from selected prompt titles, categories and tags, then edited and copied into an external AI tool. This is a structured prompt brief, not an on-device AI image-generation service.
+- **Similar Visual Discovery:** prompt detail pages rank related library items using shared tags, category and project collection. Matching is local metadata-based; it does not claim image-embedding or cloud visual-search capabilities.
+- **Prompt Workflow Builder:** select existing prompts in execution order, save a named multi-stage workflow to SQLite, reopen it later, and copy the combined stage-by-stage handoff brief to the clipboard.
+- **Creator Portfolio:** curate selected prompts and export a styled, shareable HTML portfolio using the Android share sheet. The export includes prompt text, tags and attachment counts; original media files are not embedded or uploaded.
+- These tools work offline and reuse the existing prompt library. No public profile hosting, remote AI service, or automatic image/video generation is implied.
+
 ## Backup, selective export and phone-to-phone restore
 - A visual Export Library flow offers selected prompts, one category, or the entire library.
 - Choose whether to include image/video attachments and prompt version history. Media-inclusive backups can be large.

@@ -211,7 +211,7 @@ export default function CloudOnlyApp() {
 
   return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>ONE CLOUD · WEB + ANDROID</Text></View><View style={st.row}><Pressable onPress={()=>setTab(value=>value==='library'?'community':'library')} style={st.secondary}><Text style={st.secondaryText}>{tab==='library'?'Community':'My Library'}</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View>
     <View style={st.content}>
-      {editorOpen ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
+      {tab==='community' ? <AccountHub dark localPrompts={[]} onMessage={(message,kind)=>{if(kind==='error')Alert.alert('Community',message);else Alert.alert('ORYN Craft',message);}} /> : editorOpen ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
         <ScrollView keyboardShouldPersistTaps="handled">
           <View style={st.row}><Text style={st.heading}>{editing?'Edit cloud prompt':'Create prompt'}</Text><Pressable onPress={clearEditor}><Text style={st.link}>Close</Text></Pressable></View>
           <Text style={st.label}>TITLE</Text><TextInput value={title} onChangeText={setTitle} placeholder="Prompt title" placeholderTextColor={palette.muted} style={st.input}/>

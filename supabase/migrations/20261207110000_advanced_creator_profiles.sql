@@ -53,6 +53,7 @@ create policy "Profile visibility and block guard" on public.profiles
     auth.uid() = id
     or (
       profile_visibility = 'public'
+      and discoverable = true
       and not exists (
         select 1 from public.user_blocks b
         where b.blocker_id = auth.uid() and b.blocked_id = profiles.id
@@ -70,6 +71,7 @@ create policy "Creator post profile visibility and block guard" on public.creato
         select 1 from public.profiles p
         where p.id = creator_posts.user_id
           and p.profile_visibility = 'public'
+          and p.discoverable = true
       )
       and not exists (
         select 1 from public.user_blocks b
@@ -77,3 +79,7 @@ create policy "Creator post profile visibility and block guard" on public.creato
       )
     )
   );
+
+-- Explicit Data API grants: row access remains constrained by the RLS policies.
+grant select, insert, delete on public.user_blocks to authenticated;
+grant select, insert on public.profile_reports to authenticated;

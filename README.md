@@ -108,3 +108,11 @@ Open Supabase Dashboard → Authentication → Providers:
 3. Phone OTP requires a supported SMS provider and its credentials; it is not guaranteed to be free.
 
 The app's Expo scheme already includes `oryn-craft`. Rebuild the native Android app after any native configuration changes.
+
+
+### Creator post analytics
+
+- **Views** count unique signed-in accounts that explicitly open a post using **View**. Reopening the same post from the same account does not inflate the view count; the author's own views are excluded.
+- **Copies** count successful uses of the in-app **Copy prompt** action by other signed-in accounts. The author's own copies are excluded.
+- **Copied by** counts distinct signed-in accounts that copied the prompt at least once.
+- Counts are aggregated by database functions; raw view/copy event rows are not exposed to other users. Anonymous visitors and copying through external/manual methods are not counted.

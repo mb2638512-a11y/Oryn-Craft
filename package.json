@@ -59,7 +59,9 @@
     "hyperswarm": "^4.17.0",
     "protomux": "^3.7.0",
     "expo-background-task": "~56.0.27",
-    "expo-task-manager": "~56.0.27"
+    "expo-task-manager": "~56.0.27",
+    "@supabase/supabase-js": "2.120.0",
+    "react-native-url-polyfill": "2.0.0"
   },
   "devDependencies": {
     "@types/react": "~19.2.10",

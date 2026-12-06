@@ -122,12 +122,12 @@ export type CreatorMediaUpload = { path: string; url: string; type: 'image' | 'v
 
 const mediaUploadEndpoint = process.env.EXPO_PUBLIC_MEDIA_UPLOAD_ENDPOINT || 'https://oryn-craft-media.oryncraft.workers.dev';
 
-async function mediaWorkerRequest(path: string, accessToken: string, body: Record<string, unknown>, method: 'POST' | 'DELETE' = 'POST') {
+async function mediaWorkerRequest(path: string, accessToken: string, body: Record<string, unknown>, method: 'GET' | 'POST' | 'DELETE' = 'POST') {
   if (!mediaUploadEndpoint) throw new Error('Cloudinary upload service abhi configure nahi hai. App update ke baad service endpoint set karna hoga.');
   const response = await fetch(mediaUploadEndpoint.replace(/\/$/, '') + path, {
     method,
     headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    ...(method === 'GET' ? {} : { body: JSON.stringify(body) }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload?.error || 'Cloud media service request failed (' + response.status + ').');
@@ -233,6 +233,15 @@ export async function uploadBlompFile(uri: string, fileName: string, contentType
     bytes: blob.size,
     provider: 'blomp-s3-compatible',
   };
+}
+
+
+/** Verify authenticated access to the configured Blomp bucket. */
+export async function checkBlompStorage(): Promise<{ ok: boolean; status: number; provider: string; bucket_access: boolean; response_excerpt?: string }> {
+  const supabase = getSupabase();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user || !session.access_token) throw new Error('Sign in before checking storage.');
+  return mediaWorkerRequest('/s3/check', session.access_token, {}, 'GET');
 }
 
 /** Create a private, short-lived download URL for a Blomp object owned by the signed-in user. */

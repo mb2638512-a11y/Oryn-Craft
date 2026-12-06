@@ -235,3 +235,30 @@ export async function getMyCreatorPosts(limit = 30, from = 0) {
   if (profileError) throw profileError;
   return posts.map((post) => ({ ...post, profile: profile || null }));
 }
+
+
+export async function getCreatorProfile(creatorId: string) {
+  const supabase = getSupabase();
+  const { data: profile, error: profileError } = await supabase.from('profiles')
+    .select('id, username, display_name, bio, avatar_path')
+    .eq('id', creatorId).maybeSingle();
+  if (profileError) throw profileError;
+  if (!profile) throw new Error('Creator profile not found.');
+  const [postsResult, followersResult, followingResult] = await Promise.all([
+    supabase.from('creator_posts').select('*', { count: 'exact' })
+      .eq('user_id', creatorId).eq('visibility', 'public')
+      .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(30),
+    supabase.from('follows').select('follower_id', { count: 'exact', head: true }).eq('following_id', creatorId),
+    supabase.from('follows').select('following_id', { count: 'exact', head: true }).eq('follower_id', creatorId),
+  ]);
+  if (postsResult.error) throw postsResult.error;
+  if (followersResult.error) throw followersResult.error;
+  if (followingResult.error) throw followingResult.error;
+  return {
+    profile,
+    posts: (postsResult.data || []).map((post) => ({ ...post, profile })),
+    postCount: postsResult.count || 0,
+    followers: followersResult.count || 0,
+    following: followingResult.count || 0,
+  };
+}

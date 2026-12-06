@@ -318,7 +318,10 @@ export async function deleteCreatorMedia(assetPath: string, resourceType: 'image
   const supabase = getSupabase();
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user || !session.access_token) throw new Error('Sign in before deleting media.');
-  if (assetPath.startsWith('blomp:')) {\n    await mediaWorkerRequest('/s3/objects', session.access_token, { key: assetPath.slice('blomp:'.length) }, 'DELETE');\n    return;\n  }\n  // Backward compatibility for assets uploaded to the former Supabase Storage bucket.
+  if (assetPath.startsWith('blomp:')) {
+    await mediaWorkerRequest('/s3/objects', session.access_token, { key: assetPath.slice('blomp:'.length) }, 'DELETE');
+    return;
+  }
   if (!assetPath.startsWith('http') && assetPath.startsWith(session.user.id + '/')) {
     const { error } = await supabase.storage.from('creator-media').remove([assetPath]);
     if (error) throw error;

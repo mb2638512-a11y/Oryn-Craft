@@ -51,9 +51,10 @@ export default {
       const body = await request.json().catch(() => null);
       if (!body || !allowedFolders.has(body.folder || '')) return json({ error: 'Invalid media folder.' }, 400);
       const resourceType = body.resourceType === 'video' ? 'video' : body.resourceType === 'image' ? 'image' : '';
-      if (!resourceType || !(body.contentType || '').startsWith(resourceType + '/')) return json({ error: 'Unsupported media type.' }, 400);
+      const allowedTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm']);
+      if (!resourceType || !allowedTypes.has(body.contentType || '') || !(body.contentType || '').startsWith(resourceType + '/')) return json({ error: 'Unsupported media type.' }, 400);
       const folder = 'oryn-craft/' + user.id + '/' + body.folder;
-      const publicId = folder + '/' + crypto.randomUUID();
+      const publicId = crypto.randomUUID();
       const timestamp = Math.floor(Date.now() / 1000);
       const params = { folder, public_id: publicId, timestamp };
       const signature = await signCloudinary(params, env.CLOUDINARY_API_SECRET);

@@ -2,7 +2,7 @@ name: ORYN Craft web build
 
 on:
   push:
-    branches: [web, testing]
+    branches: [web, testing, web-responsive]
   workflow_dispatch:
 
 permissions:

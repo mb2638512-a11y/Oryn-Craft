@@ -182,3 +182,5 @@ The app's Expo scheme already includes `oryn-craft`. Rebuild the native Android 
 - With the same Android signing certificate, installing a newer APK updates the existing app in place and normally preserves its local data. Android still requires user confirmation for sideloaded APK installation; silent installation is not available to an ordinary app.
 - Do not develop independent product changes directly on `web` or `android`. Merge shared changes into `main`; the platform branches are mirrors and may be force-synchronized.
 - Current CI and device acceptance checks must pass before promoting the current draft project into `main`.
+
+- Android release publishing requires one persistent private keystore. Configure repository Actions secrets `ORYN_ANDROID_KEYSTORE_BASE64`, `ORYN_ANDROID_KEYSTORE_PASSWORD`, `ORYN_ANDROID_KEY_ALIAS` and `ORYN_ANDROID_KEY_PASSWORD`. Never commit the keystore or paste its passwords into source files. Without these secrets the release workflow intentionally stops rather than producing an APK that cannot update the prior install.

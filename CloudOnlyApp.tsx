@@ -72,7 +72,7 @@ export default function CloudOnlyApp() {
     if (!email.trim()) return Alert.alert('Email required','Enter your email to receive a secure sign-in link.');
     setAuthBusy(true);
     try {
-      const {error} = await getSupabase().auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:'oryncraft://auth/callback'}});
+      const {error} = await getSupabase().auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:'oryn-craft://auth/callback'}});
       if(error) throw error;
       Alert.alert('Check your email','A secure sign-in link has been sent. Open it on this device to continue.');
     } catch(error) { Alert.alert('Sign-in failed',error instanceof Error?error.message:String(error)); }
@@ -97,7 +97,7 @@ export default function CloudOnlyApp() {
     for(const asset of result.assets) await addAttachment({uri:asset.uri,name:asset.fileName || 'prompt-media',mimeType:asset.mimeType,type:asset.type === 'video'?'video':'image'});
   }
   async function pickFile() {
-    const result = await DocumentPicker.getDocumentAsync({copyToCacheDirectory:true,multiple:true});
+    const result = await DocumentPicker.getDocumentAsync({type:['image/*','video/*'],copyToCacheDirectory:true,multiple:true});
     if(result.canceled) return;
     for(const asset of result.assets) await addAttachment({uri:asset.uri,name:asset.name,mimeType:asset.mimeType,type:asset.mimeType?.startsWith('video/')?'video':'image'});
   }

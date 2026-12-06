@@ -234,7 +234,7 @@ export default function CloudOnlyApp() {
         {loading?<ActivityIndicator color={palette.purple} style={{marginTop:30}}/>:<FlatList data={visible} keyExtractor={item=>item.id} contentContainerStyle={{paddingBottom:40}} ListEmptyComponent={<Text style={st.empty}>No cloud prompts yet. Create your first draft.</Text>} renderItem={({item})=><View style={st.card}>
           <View style={st.row}><Text style={st.cardCategory}>{item.category} · {item.status.toUpperCase()}</Text><Pressable onPress={()=>void toggleFavorite(item)}><Text style={st.link}>{item.is_favorite?'★':'☆'}</Text></Pressable></View>
           <Text style={st.cardTitle}>{item.title}</Text><Text style={st.cardBody} numberOfLines={4}>{item.prompt_body}</Text>
-          <Text style={st.meta}>{item.tags.join(' · ')}{item.attachments.length?' · '+item.attachments.length+' cloud files':''}</Text>
+          <Text style={st.meta}>{item.tags.filter(tag=>!tag.startsWith('legacy-import:')).join(' · ')}{item.attachments.length?' · '+item.attachments.length+' cloud files':''}</Text>
           <View style={st.actions}><Pressable onPress={()=>openEditor(item)}><Text style={st.link}>Edit</Text></Pressable><Pressable onPress={()=>remove(item)}><Text style={st.danger}>Delete</Text></Pressable>{item.status!=='published'?<Pressable disabled={publishing===item.id} onPress={()=>void publish(item)}><Text style={st.publish}>{publishing===item.id?'Publishing…':'Publish'}</Text></Pressable>:<Text style={st.published}>Live in community</Text>}</View>
         </View>}/>}
       </>}

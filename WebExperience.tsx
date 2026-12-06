@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import type { Session } from '@supabase/supabase-js';
 import { getSupabase } from './src/backend/client';
 import GoogleSignInButton from './src/backend/GoogleSignInButton';
 import {
@@ -63,7 +62,6 @@ export default function WebExperience() {
     setNotice('');
     try {
       if (authProvider === 'firebase') {
-        const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
         if (authMode === 'signup') {
           await signUpWithFirebasePassword(email, password);
           setNotice('Your Firebase account is ready. Check your inbox to verify your email address.');

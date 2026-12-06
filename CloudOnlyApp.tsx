@@ -5,7 +5,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as SQLite from 'expo-sqlite';
 import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
-import { uploadCreatorMedia } from './src/backend/social';
+import { uploadCreatorMedia } from './src/backend/social';\nimport AccountHub from './src/backend/AccountHub';
 
 type CloudAttachment = CloudPrompt['attachments'][number];
 const categories = ['AI','Coding','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
@@ -28,7 +28,7 @@ export default function CloudOnlyApp() {
   const [negative,setNegative] = useState('');
   const [collection,setCollection] = useState('');
   const [attachments,setAttachments] = useState<CloudAttachment[]>([]);
-  const [filter,setFilter] = useState<'all'|'draft'|'published'|'favorites'>('all');
+  const [filter,setFilter] = useState<'all'|'draft'|'published'|'favorites'>('all');\n  const [tab,setTab] = useState<'library'|'community'>('library');
   const [query,setQuery] = useState('');
   const [uploading,setUploading] = useState(false);
   const [importing,setImporting] = useState(false);
@@ -207,7 +207,7 @@ export default function CloudOnlyApp() {
 
   if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.brand}><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>CLOUD CREATOR WORKSPACE</Text></View><View style={st.authCard}><Text style={st.heading}>Your prompts. Everywhere.</Text><Text style={st.copy}>Sign in to access one secure cloud library across Web and Android. Drafts save privately to your account; publish when you are ready.</Text><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Sending link…':'Send secure sign-in link'}</Text></Pressable></View></SafeAreaView>;
 
-  return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>ONE CLOUD · WEB + ANDROID</Text></View><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View>
+  return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>ONE CLOUD · WEB + ANDROID</Text></View><View style={st.row}><Pressable onPress={()=>setTab(value=>value==='library'?'community':'library')} style={st.secondary}><Text style={st.secondaryText}>{tab==='library'?'Community':'My Library'}</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View>
     <View style={st.content}>
       {editorOpen ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
         <ScrollView keyboardShouldPersistTaps="handled">

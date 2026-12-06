@@ -55,7 +55,7 @@ function awsEncode(value) {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
 }
 function amzDate(now = new Date()) {
-  return now.toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+  return now.toISOString().replace(/[:-]|\.\d{3}/g, '');
 }
 function s3ObjectUrl(env, key) {
   const endpoint = new URL(env.BLOMP_S3_ENDPOINT);
@@ -76,8 +76,8 @@ async function presignS3(env, method, key, expires = 900) {
     'X-Amz-SignedHeaders': 'host',
   };
   const query = Object.keys(params).sort().map((k) => awsEncode(k) + '=' + awsEncode(params[k])).join('&');
-  const canonical = [method, path, query, 'host:' + endpoint.host + '\\n', 'host', 'UNSIGNED-PAYLOAD'].join('\\n');
-  const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\\n');
+  const canonical = [method, path, query, 'host:' + endpoint.host + '\n', 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\n');
   const signature = await hmac(await s3SigningKey(env.BLOMP_S3_SECRET_ACCESS_KEY, day, env.BLOMP_S3_REGION), stringToSign);
   return url + '?' + query + '&X-Amz-Signature=' + signature;
 }
@@ -89,10 +89,10 @@ async function s3Request(env, method, key = '', query = '') {
   const scope = day + '/' + env.BLOMP_S3_REGION + '/s3/aws4_request';
   const canonicalQuery = query;
   const payloadHash = await sha256('');
-  const canonicalHeaders = 'host:' + endpoint.host + '\\n' + 'x-amz-content-sha256:' + payloadHash + '\\n' + 'x-amz-date:' + date + '\\n';
+  const canonicalHeaders = 'host:' + endpoint.host + '\n' + 'x-amz-content-sha256:' + payloadHash + '\n' + 'x-amz-date:' + date + '\n';
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
   const canonical = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\\n');
-  const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\n');
   const signature = await hmac(await s3SigningKey(env.BLOMP_S3_SECRET_ACCESS_KEY, day, env.BLOMP_S3_REGION), stringToSign);
   const authorization = 'AWS4-HMAC-SHA256 Credential=' + env.BLOMP_S3_ACCESS_KEY_ID + '/' + scope + ', SignedHeaders=' + signedHeaders + ', Signature=' + signature;
   const url = endpoint.origin + path + (canonicalQuery ? '?' + canonicalQuery : '');

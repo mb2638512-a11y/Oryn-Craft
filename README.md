@@ -2,6 +2,12 @@
 
 A premium, offline-first Android prompt manager with an optional Supabase-powered creator community. Your private library and drafts remain on-device until you explicitly publish them.
 
+## Shared cloud backend (Web + Android)
+
+ORYN Craft Web and Android use **one shared backend deployment**: the same Supabase Auth tenant, Postgres database, RLS policies, schema/migrations and authenticated Cloudflare media Worker. Sign in with the same account on either client to access the same cloud creator data. The private offline prompt library remains local to each device until the user explicitly publishes/uploads content.
+
+Backend architecture, client boundaries, configuration and security rules are documented in [docs/BACKEND_ARCHITECTURE.md](docs/BACKEND_ARCHITECTURE.md). Both clients use the shared `src/backend/` services and the same `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_MEDIA_UPLOAD_ENDPOINT` configuration. No second backend or database is to be created for either platform.
+
 ## Features
 - Dark mobile workspace: Library, Saved, Templates and Settings
 - Local SQLite storage with automatic migrations for existing installations

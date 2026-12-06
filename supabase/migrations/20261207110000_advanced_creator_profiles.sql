@@ -81,5 +81,6 @@ create policy "Creator post profile visibility and block guard" on public.creato
   );
 
 -- Explicit Data API grants: row access remains constrained by the RLS policies.
+grant select on public.user_blocks to anon;
 grant select, insert, delete on public.user_blocks to authenticated;
 grant select, insert on public.profile_reports to authenticated;

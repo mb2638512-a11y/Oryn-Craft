@@ -8,6 +8,7 @@ import {
   signInWithFirebasePassword,
   signOutFromBothAuthProviders,
   signUpWithFirebasePassword,
+  subscribeToFirebaseAuth,
 } from './src/backend/firebaseAuth';
 import CloudOnlyApp from './CloudOnlyApp';
 import AccountHub from './src/backend/AccountHub';
@@ -21,7 +22,7 @@ export default function WebExperience() {
   const { width } = useWindowDimensions();
   const mobile = width < 760;
   const compact = width >= 760 && width < 1120;
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<any>(null);
   const [checking, setChecking] = useState(true);
   const [authPage, setAuthPage] = useState(false);
   const [email, setEmail] = useState('');
@@ -39,14 +40,19 @@ export default function WebExperience() {
   useEffect(() => {
     const supabase = getSupabase();
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+      setSession(current => data.session || (current?.provider === 'firebase' ? current : null));
       setChecking(false);
     }).catch(() => setChecking(false));
+    const unsubscribeFirebase = subscribeToFirebaseAuth(user => {
+      if (user) setSession({ user: { id: user.uid, email: user.email }, provider: 'firebase' });
+      else setSession(current => current?.provider === 'firebase' ? null : current);
+      setChecking(false);
+    });
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
-      setSession(next);
+      setSession(current => next || (current?.provider === 'firebase' ? current : null));
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
     });
-    return () => data.subscription.unsubscribe();
+    return () => { unsubscribeFirebase(); data.subscription.unsubscribe(); };
   }, []);
 
   async function submitEmailAuth() {
@@ -59,10 +65,8 @@ export default function WebExperience() {
       if (authProvider === 'firebase') {
         const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
         if (authMode === 'signup') {
-          const result = await signUpWithFirebasePassword(email, password, redirectTo);
-          setNotice(result.needsEmailConfirmation
-            ? 'Firebase account created. Check your inbox for Firebase verification and Supabase confirmation before signing in.'
-            : 'Your Firebase account is ready. A verification email has been sent.');
+          await signUpWithFirebasePassword(email, password);
+          setNotice('Your Firebase account is ready. Check your inbox to verify your email address.');
         } else {
           await signInWithFirebasePassword(email, password);
         }
@@ -106,11 +110,7 @@ export default function WebExperience() {
     try {
       if (authProvider === 'firebase') {
         await sendFirebasePasswordReset(email);
-        const { error } = await getSupabase().auth.resetPasswordForEmail(email.trim(), {
-          redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
-        });
-        if (error) throw error;
-        setNotice('Password reset emails were sent by Firebase and Supabase. Complete both resets to keep the credentials in sync.');
+        setNotice('Firebase has sent a password reset email. Follow its link to choose a new password.');
       } else {
         const { error } = await getSupabase().auth.resetPasswordForEmail(email.trim(), {
           redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,

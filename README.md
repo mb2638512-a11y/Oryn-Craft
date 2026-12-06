@@ -110,6 +110,15 @@ Open Supabase Dashboard → Authentication → Providers:
 
 The app's Expo scheme already includes `oryn-craft`. Rebuild the native Android app after any native configuration changes.
 
+### Future authentication reminder — Firebase
+
+- Project owner requested a later reminder to evaluate **Firebase Phone Authentication** and **Firebase Google Sign-In**.
+- These Firebase methods are **not implemented or configured** in the current build. The live app auth path remains Supabase Auth as described above.
+- Before implementation, decide whether Firebase replaces Supabase Auth or is linked as an identity provider. Preserve existing Supabase user IDs, creator profiles and social data; plan account linking and duplicate-account recovery.
+- Configure Firebase Android app IDs and signing SHA-1/SHA-256 fingerprints, OAuth clients and redirect/deep-link handling. Test phone OTP delivery and document any SMS costs; do not assume it is free.
+- Revisit this checklist during the next authentication-provider setup pass before release.
+
+
 
 ### Creator post analytics
 

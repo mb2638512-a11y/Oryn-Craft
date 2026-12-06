@@ -53,19 +53,32 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive
 
-      - name: Assemble installable debug APK
+      - name: Assemble standalone release APK for ARM64
         working-directory: android
-        run: ./gradlew --no-daemon --stacktrace assembleDebug
+        run: ./gradlew --no-daemon --stacktrace assembleRelease -PreactNativeArchitectures=arm64-v8a
+
+      - name: Verify standalone JavaScript bundle and ARM64 native runtime
+        working-directory: android
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -s "$APK"
+          unzip -Z1 "$APK" | grep -qx 'assets/index.android.bundle'
+          unzip -Z1 "$APK" | grep -qx 'lib/arm64-v8a/libbare-kit.so'
+          if unzip -Z1 "$APK" | grep -qE '^lib/(armeabi-v7a|x86|x86_64)/'; then
+            echo "Unexpected non-ARM64 native libraries found in the device APK"
+            exit 1
+          fi
+          ls -lh "$APK"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ORYN-Craft-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: ORYN-Craft-Android-APK-ARM64
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
       - name: Report build commit
         run: |
           echo "Built ORYN Craft from commit: $GITHUB_SHA"
-          ls -lh android/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh android/app/build/outputs/apk/release/app-release.apk

@@ -122,7 +122,7 @@ export async function uploadCreatorMedia(uri: string, fileName: string, contentT
   if (!response.ok) throw new Error('Could not read the selected local media file.');
   const blob = await response.blob();
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'upload';
-  const path = user.id + '/' + crypto.randomUUID() + '-' + safeName;
+  const path = user.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + '-' + safeName;
   const { error } = await supabase.storage.from('creator-media').upload(path, blob, {
     contentType,
     upsert: false,

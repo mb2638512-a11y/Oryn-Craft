@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import CreativeStudio from './src/creative/CreativeStudio';
 import AccountHub from './src/backend/AccountHub';
 import ProfileQuickAccess from './src/backend/ProfileQuickAccess';
-import { checkBlompStorage, deleteBlompFile, getBlompDownloadUrl, listBlompFiles, uploadBlompFile, type BlompStoredFile, type BlompUploadProgress } from './src/backend/social';
+import { abortBlompUpload, checkBlompStorage, deleteBlompFile, getBlompDownloadUrl, listBlompFiles, uploadBlompFile, type BlompStoredFile, type BlompUploadProgress, type BlompUploadSession } from './src/backend/social';
 import { BlurView } from 'expo-blur';
 import { Alert, Animated, AppState, FlatList, Image, KeyboardAvoidingView, useWindowDimensions, LayoutAnimation, Linking, Modal, Platform, Pressable, ScrollView, Share, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as Network from 'expo-network';
@@ -56,7 +56,8 @@ export default function App(){
  const [db,setDb]=useState<SQLite.SQLiteDatabase|null>(null),[prompts,setPrompts]=useState<Prompt[]>([]),[customCategories,setCustomCategories]=useState<string[]>([]),[collections,setCollections]=useState<string[]>([]);
  const [query,setQuery]=useState(''),[searchOpen,setSearchOpen]=useState(false),[searchRecent,setSearchRecent]=useState<string[]>([]),[templateQuery,setTemplateQuery]=useState(''),[category,setCategory]=useState('All'),[collectionFilter,setCollectionFilter]=useState('All'),[tab,setTab]=useState<'library'|'favorites'|'templates'|'settings'|'studio'|'social'>('library');
  const [socialOpenProfile,setSocialOpenProfile]=useState(false),[profileRefreshKey,setProfileRefreshKey]=useState(0);
- const [blompFiles,setBlompFiles]=useState<BlompStoredFile[]>([]),[blompBusy,setBlompBusy]=useState(false),[blompStatus,setBlompStatus]=useState('Not checked'),[blompProgress,setBlompProgress]=useState<BlompUploadProgress|null>(null),[blompCapacity,setBlompCapacity]=useState<{used:number;total:number}|null>(null);
+ useEffect(()=>{void SecureStore.getItemAsync('oryn.blomp.upload.resume').then(value=>{if(value){try{setBlompResume(JSON.parse(value));}catch{void SecureStore.deleteItemAsync('oryn.blomp.upload.resume');}}}).catch(()=>{});},[]);
+ const [blompFiles,setBlompFiles]=useState<BlompStoredFile[]>([]),[blompBusy,setBlompBusy]=useState(false),[blompStatus,setBlompStatus]=useState('Not checked'),[blompProgress,setBlompProgress]=useState<BlompUploadProgress|null>(null),[blompResume,setBlompResume]=useState<(BlompUploadSession & {uri:string;name:string;mimeType:string;size:number})|null>(null),[blompCapacity,setBlompCapacity]=useState<{used:number;total:number}|null>(null);
  const [sort,setSort]=useState<'newest'|'recent'|'az'|'popular'>('newest'),[viewMode,setViewMode]=useState<'masonry'|'list'>('masonry'),[quickFilter,setQuickFilter]=useState<'all'|'media'|'used'>('all'),[showTextOnly,setShowTextOnly]=useState(false),[editor,setEditor]=useState(false),[editing,setEditing]=useState<Prompt|null>(null),[detail,setDetail]=useState<Prompt|null>(null),[detailExpanded,setDetailExpanded]=useState(false),[detailPanelOpen,setDetailPanelOpen]=useState(false),detailScrollRef=useRef<ScrollView|null>(null);
  useEffect(()=>{setDetailPanelOpen(false);setDetailExpanded(false);setAiTarget(null);detailScrollRef.current?.scrollTo({y:0,animated:false})},[detail?.id]);
  const [title,setTitle]=useState(''),[body,setBody]=useState(''),[cat,setCat]=useState('AI'),[tags,setTags]=useState(''),[attachments,setAttachments]=useState<Attachment[]>([]),[draftMediaUris,setDraftMediaUris]=useState<string[]>([]),[newCategory,setNewCategory]=useState(''),[collectionName,setCollectionName]=useState('');
@@ -385,17 +386,32 @@ export default function App(){
   }catch(error){setBlompStatus('Connection error');showToast(error instanceof Error?error.message:'Could not load Blomp storage.','error');}
   finally{setBlompBusy(false)}
  }
- async function uploadToBlomp(){
+
+ async function persistBlompResume(value:(BlompUploadSession & {uri:string;name:string;mimeType:string;size:number})|null){
+  setBlompResume(value);
+  try{if(value)await SecureStore.setItemAsync('oryn.blomp.upload.resume',JSON.stringify(value));else await SecureStore.deleteItemAsync('oryn.blomp.upload.resume');}catch{}
+ }
+ async function uploadToBlomp(resume=false){
   try{
    const picked=await DocumentPicker.getDocumentAsync({multiple:false,copyToCacheDirectory:true});
    if(picked.canceled||!picked.assets?.length)return;
    const asset=picked.assets[0];
+   if(resume&&blompResume&&(asset.name!==blompResume.name||Number(asset.size||0)!==blompResume.size)){showToast('Please select the same file to resume this upload.','error');return;}
    setBlompBusy(true);setBlompProgress({loaded:0,total:asset.size||0,percent:0,part:0,parts:0});
-   await uploadBlompFile(asset.uri,asset.name,asset.mimeType||'application/octet-stream','files',setBlompProgress);
+   const resumeInfo=resume&&blompResume?{key:blompResume.key,upload_id:blompResume.upload_id,parts:blompResume.parts}:undefined;
+   await uploadBlompFile(asset.uri,asset.name,asset.mimeType||'application/octet-stream','files',setBlompProgress,resumeInfo,(session)=>{if(session)void persistBlompResume({...session,uri:asset.uri,name:asset.name,mimeType:asset.mimeType||'application/octet-stream',size:Number(asset.size||0)});});
+   await persistBlompResume(null);
    await refreshBlompStorage();
    showToast('File uploaded to Blomp successfully','success');
-  }catch(error){showToast(error instanceof Error?error.message:'Blomp upload failed.','error');}
+  }catch(error){showToast(error instanceof Error?error.message:'Blomp upload failed. If the session was retained, you can resume it.','error');}
   finally{setBlompBusy(false);setBlompProgress(null);}
+ }
+ async function cancelBlompResume(){
+  if(!blompResume)return;
+  setBlompBusy(true);
+  try{await abortBlompUpload(blompResume);await persistBlompResume(null);showToast('Interrupted upload cancelled','success');}
+  catch(error){showToast(error instanceof Error?error.message:'Could not cancel upload.','error');}
+  finally{setBlompBusy(false)}
  }
  async function downloadBlompItem(file:BlompStoredFile){
   setBlompBusy(true);
@@ -923,7 +939,7 @@ async function saveStreamLab(){if(!db)return;const name=streamLabName.trim(),des
      <Pressable disabled={blompBusy} onPress={uploadToBlomp} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center',opacity:blompBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>{blompBusy?'Working…':'＋ Upload file'}</Text></Pressable>
      <Pressable disabled={blompBusy} onPress={refreshBlompStorage} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center',opacity:blompBusy?0.5:1}]}><Text style={s.aiCopyOnlyText}>↻ Refresh</Text></Pressable>
     </View>
-    <Text style={[s.actionDesc,{marginTop:12}]}>Files are private to your signed-in account. Large files use multipart transfer; progress is shown during upload.</Text>
+    {blompResume&&<View style={{marginTop:12,padding:10,borderRadius:10,backgroundColor:C.panel2}}><Text style={s.actionTitle}>Interrupted upload: {blompResume.name}</Text><Text style={s.actionDesc}>{blompResume.parts.length} parts saved. Select the same file to continue from the last completed part.</Text><View style={{flexDirection:'row',gap:8,marginTop:8}}><Pressable disabled={blompBusy} onPress={()=>uploadToBlomp(true)} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center'}]}><Text style={s.aiCopyOnlyText}>Resume upload</Text></Pressable><Pressable disabled={blompBusy} onPress={cancelBlompResume} style={[s.aiCopyOnlyBtn,{flex:1,alignItems:'center'}]}><Text style={s.aiCopyOnlyText}>Cancel upload</Text></Pressable></View></View>}\n    <Text style={[s.actionDesc,{marginTop:12}]}>Files are private to your signed-in account. Multipart uploads can resume completed parts after an interrupted transfer; select the same file to continue.</Text>
     {blompFiles.length===0?<Text style={[s.actionDesc,{marginTop:12}]}>No indexed cloud files yet. Tap Refresh to check the bucket or upload a file.</Text>:blompFiles.map(file=><View key={file.id} style={{paddingVertical:11,borderTopWidth:1,borderTopColor:C.line,flexDirection:'row',alignItems:'center',gap:8}}>
       <View style={{flex:1}}><Text numberOfLines={1} style={s.actionTitle}>{file.file_name}</Text><Text style={s.actionDesc}>{formatStorageBytes(Number(file.bytes))} · {new Date(file.created_at).toLocaleDateString()}</Text></View>
       <Pressable onPress={()=>downloadBlompItem(file)} disabled={blompBusy} accessibilityLabel={'Download '+file.file_name}><Text style={{color:C.accent||C.green,fontWeight:'900',padding:8}}>↓</Text></Pressable>

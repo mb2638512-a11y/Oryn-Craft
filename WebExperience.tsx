@@ -166,7 +166,7 @@ export default function WebExperience() {
         <View style={s.authCard}>
           <Text style={s.cardKicker}>WELCOME TO ORYN</Text>
           <Text style={s.cardTitle}>{authMode === 'signup' ? 'Create your account' : 'Sign in to your space'}</Text>
-          <Text style={s.cardCopy}>Google is handled by Firebase. Email/password is available through either Firebase or Supabase.</Text>
+          <Text style={s.cardCopy}>{authProvider==='firebase'?'Firebase email accounts also get a matching Supabase session so your existing cloud library and creator features work.':'Supabase manages this email account and its session. Google sign-in is handled by Firebase.'}</Text>
           <GoogleSignInButton onError={error => setNotice(error.message)} style={s.fullButton}/>
           <Text style={[s.fieldLabel,{textAlign:'center'}]}>OR USE EMAIL & PASSWORD</Text>
           <View style={{flexDirection:'row',gap:8,marginBottom:12}}>

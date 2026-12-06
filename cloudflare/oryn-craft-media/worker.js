@@ -59,7 +59,7 @@ function amzDate(now = new Date()) {
 }
 function s3ObjectUrl(env, key) {
   const endpoint = new URL(env.BLOMP_S3_ENDPOINT);
-  const path = '/' + awsEncode(env.BLOMP_S3_BUCKET) + '/' + key.split('/').map(awsEncode).join('/');
+  const path = '/' + awsEncode(env.BLOMP_S3_BUCKET) + (key ? '/' + key.split('/').map(awsEncode).join('/') : '');
   return { endpoint, path, url: endpoint.origin + path };
 }
 async function presignS3(env, method, key, expires = 900, extraQuery = {}) {

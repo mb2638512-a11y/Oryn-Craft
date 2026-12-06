@@ -177,7 +177,7 @@ export default {
       const uploadId = String(body?.upload_id || '');
       const parts = Array.isArray(body?.parts) ? body.parts : [];
       if (!key.startsWith('oryn-craft/' + user.id + '/') || !uploadId || !parts.length || parts.length > 10000) return json({ error: 'Invalid multipart completion request.' }, 400);
-      const xml = '<CompleteMultipartUpload>' + parts.map((part) => '<Part><PartNumber>' + Number(part.part_number) + '</PartNumber><ETag>' + String(part.etag || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</ETag></Part>').join('') + '</CompleteMultipartUpload>';
+      const xml = '<CompleteMultipartUpload>' + parts.map((part) => '<Part><PartNumber>' + Number(part.part_number) + '</PartNumber><ETag>' + '"' + String(part.etag || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '') + '"' + '</ETag></Part>').join('') + '</CompleteMultipartUpload>';
       const query = 'uploadId=' + awsEncode(uploadId);
       const response = await s3Request(env, 'POST', key, query, xml);
       const result = await response.text();

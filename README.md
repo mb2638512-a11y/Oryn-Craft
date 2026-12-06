@@ -53,7 +53,29 @@ A premium, offline-first Android prompt manager with an optional Supabase-powere
 ## Library Connect (AlterSend P2P)
 - Connect two Android phones using a temporary 64-character join code or QR; pair trusted devices with an explicit approval prompt and manage/forget paired devices.\n- Share a snapshot of the full library or the prompts currently selected in the Library.\n- Choose whether to include image/video attachments and version history, and whether the recipient may import prompts.\n- Receive a snapshot into a separate preview; select one, several, or all prompts to import into the recipient's own SQLite library.\n- Duplicate handling supports skip or import anyway. Imported media is copied into the recipient's private storage.\n- The transport uses the pinned AlterSend Bare worklet, Hyperswarm discovery and Noise-encrypted peer connections. Direct connectivity depends on network/NAT conditions; relay fallback is not enabled by default.\n- Incoming offers show file names and approximate total size before receipt; received library manifests are validated before the import review screen opens.
 - Send preflight checks selected files still exist, are regular files, and do not contain duplicate names before offering them to the peer.
-- This is snapshot-based sharing, not continuous live sync. The current AlterSend integration does not expose the authenticated message/event channel required for real-time library streams. Stream policy code is not a live stream transport. In-app view-only hides import actions but cannot prevent copying or screenshots of data already delivered to a device.\n\n## Android install and updates
+- This is snapshot-based sharing, not continuous live sync. The current AlterSend integration does not expose the authenticated message/event channel required for real-time library streams. Stream policy code is not a live stream transport. In-app view-only hides import actions but cannot prevent copying or screenshots of data already delivered to a device.\n\n## Cloud media (Cloudinary + Supabase + Cloudflare Workers)
+
+- Creator avatars, cover images and published post attachments upload to Cloudinary; media bytes are not stored in Postgres.
+- A Cloudflare Worker named `oryn-craft-media` validates the signed-in Supabase user, issues short-lived Cloudinary upload signatures and restricts deletion to the authenticated user's `oryn-craft/<user-id>/...` namespace.
+- Supabase stores media ownership, Cloudinary public IDs, delivery URLs, content type, dimensions, duration and byte counts in `public.media_assets`. Row Level Security limits these records to their owner.
+- Existing Supabase Storage media paths remain readable and the cleanup helper supports legacy owner-scoped paths.
+- Cloudinary free-plan limits apply (including 10 MB maximum image and 100 MB maximum video upload size on the connected account at the time this integration was prepared).
+
+### One-time Cloudinary Worker configuration
+
+The Worker script is deployed to Cloudflare as `oryn-craft-media`, and the account workers.dev subdomain is `oryncraft`. Its app endpoint is:
+
+`https://oryn-craft-media.oryncraft.workers.dev`
+
+In Cloudinary Console → **Dashboard**, copy the account's **Cloud name**, **API Key**, and **API Secret**. In Cloudflare Dashboard → **Workers & Pages** → **oryn-craft-media** → **Settings** → **Variables and Secrets**, add:
+
+- `CLOUDINARY_CLOUD_NAME` — plain-text variable
+- `CLOUDINARY_API_KEY` — plain-text variable
+- `CLOUDINARY_API_SECRET` — secret (never put this in the mobile app or GitHub)
+
+The Worker already has the Supabase project URL and publishable key as non-secret bindings. Do not add a Supabase service-role key. After adding the three Cloudinary values, visit `/health` on the Worker URL and confirm `configured: true`. The app calls this Worker automatically; no endpoint override is required. If using a custom Worker URL, set `EXPO_PUBLIC_MEDIA_UPLOAD_ENDPOINT` at build time.
+
+## Android install and updates
 Open **Settings → App updates → Check for updates** to reach the latest GitHub Release, then install its APK. Android replaces the installed app in place when the package ID and signing certificate match and the new `versionCode` is higher. This preserves app-private data; it does not require manual uninstall/reinstall.
 
 For reliable in-place updates, the release workflow requires a persistent signing keystore:

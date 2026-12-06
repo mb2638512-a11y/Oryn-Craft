@@ -11,11 +11,13 @@ type Props = {
 export default function ProfileQuickAccess({ dark, refreshKey = 0, onPress }: Props) {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState('Your profile');
+  const [isSignedIn, setIsSignedIn] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!isSupabaseConfigured()) {
       setAvatarUrl(null);
       setDisplayName('Your profile');
+      setIsSignedIn(false);
       return;
     }
     try {
@@ -24,8 +26,10 @@ export default function ProfileQuickAccess({ dark, refreshKey = 0, onPress }: Pr
       if (!session?.user) {
         setAvatarUrl(null);
         setDisplayName('Sign in');
+        setIsSignedIn(false);
         return;
       }
+      setIsSignedIn(true);
       const fallbackName =
         (session.user.user_metadata?.display_name as string | undefined) ||
         session.user.email?.split('@')[0] ||
@@ -81,7 +85,7 @@ export default function ProfileQuickAccess({ dark, refreshKey = 0, onPress }: Pr
         : <View style={[styles.fallback, { backgroundColor: dark ? '#47345F' : '#EDE5FA' }]}>
             <Text style={[styles.initials, { color: dark ? '#F3EAFE' : '#65449A' }]}>{initials}</Text>
           </View>}
-      <View style={[styles.statusDot, { borderColor: dark ? '#100D18' : '#FFFFFF' }]} />
+      <View style={[styles.statusDot, { borderColor: dark ? '#100D18' : '#FFFFFF', backgroundColor: isSignedIn ? '#43C58B' : '#92909A' }]} />
     </Pressable>
   );
 }
@@ -104,6 +108,6 @@ const styles = StyleSheet.create({
   avatar: { width: 37, height: 37, borderRadius: 13, backgroundColor: '#6E5A8E' },
   fallback: { width: 37, height: 37, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   initials: { fontSize: 13, fontWeight: '900', letterSpacing: 0.3 },
-  statusDot: { position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: '#43C58B', borderWidth: 2 },
+  statusDot: { position: 'absolute', right: -1, bottom: -1, width: 11, height: 11, borderRadius: 6, backgroundColor: '#92909A', borderWidth: 2 },
   pressed: { transform: [{ scale: 0.94 }] },
 });

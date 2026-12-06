@@ -3,9 +3,6 @@ name: ORYN Craft web build
 on:
   push:
     branches: [web, testing]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -17,7 +14,7 @@ concurrency:
 
 jobs:
   web:
-    name: Export browser app
+    name: Export and validate browser app
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -27,14 +24,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install project dependencies
         run: npm install --no-audit --no-fund
       - name: Install Expo web platform dependencies
         run: npx expo install react-dom react-native-web
-      - name: Prepare shared P2P package for bundling
-        run: npm run prepare:p2p:android
-      - name: Export web app
-        run: npx expo export --platform web --output-dir dist-web
+      - name: Validate TypeScript
+        run: npm run typecheck
+      - name: Export browser app
+        run: npm run web:build
+      - name: Verify static web output and security headers
+        run: |
+          test -s dist-web/index.html
+          test -s dist-web/_headers
+          grep -q 'Cross-Origin-Embedder-Policy: credentialless' dist-web/_headers
+          grep -q 'Cross-Origin-Opener-Policy: same-origin' dist-web/_headers
+          echo "Web export and hosting headers verified."
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:

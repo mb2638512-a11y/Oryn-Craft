@@ -142,7 +142,6 @@ export default function CloudOnlyApp() {
   }
 
   async function importLegacyLibrary() {
-    if (Platform.OS === 'web') return Alert.alert('Import on Android','Open ORYN Craft on the Android device that contains your old local library, then run this one-time cloud import.');
     setImporting(true);
     try {
       const db = await SQLite.openDatabaseAsync('adnan-prompts.db');

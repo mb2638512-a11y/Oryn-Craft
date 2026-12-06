@@ -1,7 +1,5 @@
 name: Android APK (Universal Release)
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

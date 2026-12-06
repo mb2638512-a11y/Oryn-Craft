@@ -47,11 +47,11 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm install --no-audit --no-fund
 
-      - name: TypeScript validation
-        run: npm run typecheck
-
       - name: Build and link P2P Android worker and native addons
         run: npm run prepare:p2p:android
+
+      - name: TypeScript validation
+        run: npm run typecheck
 
       - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install --non-interactive

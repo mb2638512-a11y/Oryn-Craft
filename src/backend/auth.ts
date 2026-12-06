@@ -1,5 +1,16 @@
 import { getSupabase } from './client';
 
+async function ensureOwnProfile() {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+  const { error } = await supabase.from('profiles').upsert({
+    id: user.id,
+    display_name: (user.user_metadata?.display_name as string) || user.email?.split('@')[0] || 'Creator',
+  }, { onConflict: 'id' });
+  if (error) throw error;
+}
+
 export async function signUpWithEmail(email: string, password: string, displayName = '') {
   const supabase = getSupabase();
   const { data, error } = await supabase.auth.signUp({
@@ -9,13 +20,7 @@ export async function signUpWithEmail(email: string, password: string, displayNa
   });
   if (error) throw error;
 
-  if (data.user) {
-    const { error: profileError } = await supabase.from('profiles').upsert({
-      id: data.user.id,
-      display_name: displayName.trim() || email.split('@')[0],
-    }, { onConflict: 'id' });
-    if (profileError) throw profileError;
-  }
+  if (data.session) await ensureOwnProfile();
   return data;
 }
 
@@ -25,6 +30,7 @@ export async function signInWithEmail(email: string, password: string) {
     password,
   });
   if (error) throw error;
+  await ensureOwnProfile();
   return data;
 }
 
@@ -36,6 +42,7 @@ export async function signOut() {
 export async function getCurrentSession() {
   const { data, error } = await getSupabase().auth.getSession();
   if (error) throw error;
+  if (data.session) await ensureOwnProfile();
   return data.session;
 }
 

@@ -76,7 +76,7 @@ async function presignS3(env, method, key, expires = 900) {
     'X-Amz-SignedHeaders': 'host',
   };
   const query = Object.keys(params).sort().map((k) => awsEncode(k) + '=' + awsEncode(params[k])).join('&');
-  const canonical = [method, path, query, 'host:' + endpoint.host + '\n', 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const canonical = [method, path, query, 'host:' + endpoint.host, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
   const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\n');
   const signature = await hmac(await s3SigningKey(env.BLOMP_S3_SECRET_ACCESS_KEY, day, env.BLOMP_S3_REGION), stringToSign);
   return url + '?' + query + '&X-Amz-Signature=' + signature;
@@ -89,7 +89,7 @@ async function s3Request(env, method, key = '', query = '') {
   const scope = day + '/' + env.BLOMP_S3_REGION + '/s3/aws4_request';
   const canonicalQuery = query;
   const payloadHash = await sha256('');
-  const canonicalHeaders = 'host:' + endpoint.host + '\n' + 'x-amz-content-sha256:' + payloadHash + '\n' + 'x-amz-date:' + date + '\n';
+  const canonicalHeaders = 'host:' + endpoint.host + '\n' + 'x-amz-content-sha256:' + payloadHash + '\n' + 'x-amz-date:' + date;
   const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
   const canonical = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
   const stringToSign = ['AWS4-HMAC-SHA256', date, scope, await sha256(canonical)].join('\n');

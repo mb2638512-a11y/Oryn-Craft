@@ -46,7 +46,7 @@
     "icon": "./assets/icon.png",
     "web": {
       "bundler": "metro",
-      "output": "static"
+      "output": "single"
     }
   }
 }

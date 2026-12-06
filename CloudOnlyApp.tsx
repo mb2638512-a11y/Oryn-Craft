@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';\nimport * as SQLite from 'expo-sqlite';
 import { getSupabase } from './src/backend/client';
@@ -40,9 +40,22 @@ export default function CloudOnlyApp() {
   useEffect(() => {
     const supabase = getSupabase();
     let active = true;
+    const handleUrl = async (url:string | null) => {
+      if (!url) return;
+      try {
+        const parsed = new URL(url);
+        const code = parsed.searchParams.get('code');
+        if (code) {
+          const {error} = await supabase.auth.exchangeCodeForSession(code);
+          if (error) throw error;
+        }
+      } catch (error) { Alert.alert('Sign-in link error',error instanceof Error?error.message:String(error)); }
+    };
     void supabase.auth.getSession().then(({data}) => { if(active) setSession(data.session); });
+    void Linking.getInitialURL().then(handleUrl);
+    const linkSubscription = Linking.addEventListener('url',event => { void handleUrl(event.url); });
     const {data:{subscription}} = supabase.auth.onAuthStateChange((_event,next) => { setSession(next); });
-    return () => { active = false; subscription.unsubscribe(); };
+    return () => { active = false; linkSubscription.remove(); subscription.unsubscribe(); };
   }, []);
 
   useEffect(() => {

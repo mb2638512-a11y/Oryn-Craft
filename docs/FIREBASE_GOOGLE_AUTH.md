@@ -1,47 +1,72 @@
-# ORYN Craft: Firebase + Supabase Google authentication
+# ORYN Craft authentication: Firebase + Supabase
 
-This change adds Google sign-in through Firebase Auth on Web and Android, while also creating a Supabase Auth session from the same Google ID token. Supabase remains the app's database, storage, realtime and application backend. Existing Supabase email magic-link authentication remains available. Phone authentication is intentionally not included.
+ORYN Craft keeps **both authentication systems**. The same Web and Android app expose both providers for email/password access. Google is handled by Firebase and the resulting Google identity is also exchanged with Supabase Auth so the existing Supabase-backed application remains authorized.
 
-## Required provider setup
+## Provider behavior
 
-Use the existing Firebase project **adnantahirorg**.
+| Method | Firebase Auth | Supabase Auth |
+|---|---:|---:|
+| Email/password sign-up | Yes | Yes |
+| Email/password sign-in | Yes | Yes |
+| Email verification | Yes | Yes |
+| Password reset | Yes | Yes |
+| Google sign-in/sign-up | Primary | Secondary session for existing Supabase backend |
+| Phone/SMS | Not used | Not used |
 
-1. In Firebase Console → Authentication → Sign-in method, enable **Google**. Do not enable Phone for this integration.
-2. In Firebase Project settings → General → Your apps, register a Web app named `ORYN Craft Web` if one does not already exist. Copy its Firebase config values into the environment variables below.
-3. In Google Cloud Console → APIs & Services → Credentials, create:
-   - A **Web application** OAuth client. Add the production web origin (currently `https://oryn-craft.pages.dev`) and any local development origin as authorized JavaScript origins.
-   - An **Android** OAuth client for package `com.oryncraft`. Add the SHA-1 fingerprint(s) for the Android signing certificate(s) used by EAS / Play App Signing. Include SHA-256 fingerprints where available.
-4. In Firebase Authentication → Settings → Authorized domains, add `oryn-craft.pages.dev` and any required local development hostname.
-5. In Supabase Dashboard → Authentication → Providers → Google, enable Google and configure the same Google OAuth client credentials. Supabase must accept both the Web and Android client IDs (comma-separated if the dashboard field supports multiple IDs). This second provider configuration is required because the app deliberately creates a Supabase session too; Firebase tokens are not Supabase tokens.
-6. Configure the environment variables below in local development and the Web/Android build environments. These are public client identifiers/config values, not service-account secrets.
+The sign-in screen lets the user choose **Firebase** or **Supabase** for email/password, and choose **Sign In** or **Sign Up**. The Firebase email/password path also creates/validates the matching Supabase email/password identity because existing ORYN APIs, storage, RLS and Cloudflare media operations currently rely on a Supabase Auth session. Both reset emails are sent from the Firebase option so the two independently managed passwords can be kept in sync. Existing Supabase magic-link support should remain available as an additional option.
+
+## Firebase project setup
+
+Use the existing Firebase project **adnantahirorg**. Do not create a new project.
+
+1. Firebase Console → Authentication → Sign-in method: enable **Email/Password** and **Google**.
+2. Do not enable Phone Authentication.
+3. Firebase Project settings → General → Your apps: register a Web app named `ORYN Craft Web` if one does not already exist.
+4. Copy the Web app's public config values into the environment variables below.
+5. In Google Cloud Console → APIs & Services → Credentials, create:
+   - A Web application OAuth client. Add the production origin `https://oryn-craft.pages.dev` and local development origin as authorized JavaScript origins.
+   - An Android OAuth client for package `com.oryncraft`. Add the SHA-1 fingerprint(s) of the EAS / Play App Signing certificate(s). Include SHA-256 fingerprints where available.
+6. Firebase Authentication → Settings → Authorized domains: add `oryn-craft.pages.dev` and the local development hostname.
+7. Configure Firebase email templates for verification and password reset. Firebase's default hosted action handler can process those links.
+
+## Supabase setup
+
+Supabase Auth remains enabled and continues to own its own email/password accounts and sessions.
+
+1. In Supabase Dashboard → Authentication → Sign-in methods / Providers, keep **Email** enabled.
+2. Enable **Google** and configure the Google OAuth client credentials used by the Firebase Google flow. This is required because the app exchanges the Google ID token with Supabase Auth as a secondary session for the existing backend.
+3. Configure the Supabase Site URL and Redirect URLs for the production web origin and `oryn-craft://auth/callback` (plus any local development URLs).
+4. Keep email confirmations enabled if desired; when enabled, users must click the Supabase confirmation link before a Supabase session is issued.
+5. Configure SMTP for reliable production confirmation and password-reset delivery.
 
 ## Environment variables
 
 ```dotenv
+# Firebase project: adnantahirorg (public client configuration)
 EXPO_PUBLIC_FIREBASE_API_KEY=
 EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=
 EXPO_PUBLIC_FIREBASE_APP_ID=
 EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
 
+# Google OAuth 2.0 client IDs
 EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=
 EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=
 ```
 
-The Firebase `projectId` is pinned in code to `adnantahirorg`; do not replace it with a new project ID.
+The Firebase `projectId` is pinned in code to `adnantahirorg`. These are public client configuration values, not service-account credentials. Never put a Firebase Admin service-account private key or OAuth client secret in the app.
 
-## Runtime behavior
+## Session and backend behavior
 
-- Google button obtains a Google ID token using Expo AuthSession.
-- That token is independently exchanged with Firebase Auth and Supabase Auth.
-- Firebase persists its own user session (AsyncStorage on Android; browser persistence on Web).
-- Supabase continues to provide the session used by existing RLS-protected database and storage operations.
-- Sign-out clears both sessions.
-- Supabase magic-link email sign-in remains unchanged and is not silently replaced.
-- No phone-number or SMS flow is added.
+- Supabase email/password: creates a Supabase Auth session.
+- Firebase email/password: creates/signs into Firebase Auth and also creates/signs into the matching Supabase Auth account/session, allowing existing Supabase RLS and Worker integrations to continue.
+- Google: Google OAuth is performed by the Firebase/Google flow; the returned ID token is exchanged independently with Firebase Auth and Supabase Auth.
+- Sign-out clears both providers.
+- Firebase and Supabase passwords are separately managed credentials. The Firebase email/password reset action sends reset emails from both providers; complete both flows if you want both passwords to remain the same.
+- No phone-number or SMS authentication is implemented.
 
-## Build and verification
+## Verification checklist
 
-Install the Expo SDK 56-compatible dependencies:
+Install Expo SDK-compatible dependencies:
 
 ```sh
 npx expo install firebase @react-native-async-storage/async-storage expo-auth-session expo-crypto expo-web-browser
@@ -51,12 +76,18 @@ Then run:
 
 ```sh
 npx expo-doctor
-npx tsc --noEmit
-npx expo export --platform web --output-dir dist-web
+npm run typecheck
+npm run web:build
 ```
 
-Android Google OAuth must be tested in a development or production build with the correct signing SHA-1. Expo Go is not a valid end-to-end test for the production Android OAuth redirect. Verify that both Firebase Authentication and Supabase Authentication show the Google user after a successful sign-in, and that an existing prompt can still be read/written through Supabase.
+Test all of the following on Web and a native Android development/production build:
+- Supabase email sign-up, confirmation, sign-in, reset and sign-out.
+- Firebase email sign-up, Firebase verification, Supabase backend session creation, sign-in, both password-reset emails and sign-out.
+- Firebase Google sign-in/sign-up, with the resulting Supabase session.
+- Existing prompt read/write, uploads, community and realtime features after each login type.
 
-## Important migration note
+Android Google OAuth requires the correct signing SHA-1 and must be tested in a native build, not treated as verified by a Web or Expo Go test.
 
-This implementation intentionally does not link or merge accounts automatically based only on matching email addresses. Firebase and Supabase are separate identity stores. Existing Supabase users should continue using their existing sign-in method until an explicit, verified account-linking flow is implemented.
+## Important
+
+The code changes do not automatically enable Firebase or Supabase providers in their dashboards and do not create the OAuth clients. Live sign-in remains pending until the project settings and public client environment variables above are configured.

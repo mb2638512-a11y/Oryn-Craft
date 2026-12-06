@@ -7,7 +7,7 @@ export async function ensureOwnProfile() {
   const { error } = await supabase.from('profiles').upsert({
     id: user.id,
     display_name: (user.user_metadata?.display_name as string) || user.email?.split('@')[0] || 'Creator',
-  }, { onConflict: 'id' });
+  }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) throw error;
 }
 

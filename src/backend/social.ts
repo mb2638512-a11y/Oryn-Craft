@@ -1,3 +1,4 @@
+import 'react-native-url-polyfill/auto';
 import { getSupabase } from './client';
 
 export type PublishPromptInput = {

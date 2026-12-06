@@ -2,6 +2,8 @@ import 'react-native-url-polyfill/auto';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { getApps } from 'firebase/app';
+import { getAuth } from 'firebase/auth';
 import type { Database } from './database.types';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://whdxuljzodbfeajmbfdt.supabase.co';
@@ -31,6 +33,14 @@ export function getSupabase(): SupabaseClient {
   }
   if (!client) {
     client = createClient(supabaseUrl, supabasePublishableKey, {
+      // Firebase-authenticated users use Supabase Third-Party Auth. When no
+      // Firebase user is signed in, Supabase Auth keeps using its own session.
+      accessToken: async () => {
+        const apps = getApps();
+        if (!apps.length) return null;
+        const firebaseUser = getAuth(apps[0]).currentUser;
+        return firebaseUser ? firebaseUser.getIdToken() : null;
+      },
       auth: {
         storage: authStorage,
         autoRefreshToken: true,

@@ -11,7 +11,7 @@ ORYN Craft is a cloud-first prompt and creator workspace. Web and Android share 
 - **Realtime:** cloud-library changes are subscribed through Supabase Realtime so Web and Android stay synchronized.
 - **Security:** Row Level Security restricts private prompts and versions to their owner. Anonymous access to the private prompt tables and publishing RPC is revoked.
 
-The previous local SQLite library is not used for normal prompt storage. Android includes an explicit one-time import action for existing SQLite prompts and drafts. It does not silently delete the old local database. Browser local storage is used only for browser authentication session persistence, not prompt content.
+The previous local SQLite library is not used for normal prompt storage. Web and Android include an explicit one-time import action for existing SQLite prompts and drafts. It does not silently delete the old local database. Browser local storage is used only for browser authentication session persistence, not prompt content.
 
 ## Creator community
 

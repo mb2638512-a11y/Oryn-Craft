@@ -12,7 +12,7 @@
 ## Current implementation
 
 - `App.tsx` now loads `CloudOnlyApp.tsx`.
-- Legacy SQLite prompts and drafts can be imported from Android through the explicit one-time import action. The old local database is not deleted.
+- Legacy SQLite prompts and drafts can be imported from the originating Web browser or Android device through the explicit one-time import action. The old local database is not deleted.
 - Supabase migration `cloud_only_prompt_library` has been applied to project `whdxuljzodbfeajmbfdt`.
 - The cloud library tables have RLS enabled. Anonymous table privileges and anonymous publish execution are revoked; authenticated users receive only the required table and RPC privileges.
 - The publish RPC is SECURITY INVOKER and checks `auth.uid()` and row ownership.

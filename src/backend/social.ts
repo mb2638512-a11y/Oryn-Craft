@@ -113,3 +113,34 @@ export async function createBoard(title: string, description = '', visibility: '
   if (error) throw error;
   return data;
 }
+
+export async function uploadCreatorMedia(uri: string, fileName: string, contentType: string) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in before uploading media.');
+  const response = await fetch(uri);
+  if (!response.ok) throw new Error('Could not read the selected local media file.');
+  const blob = await response.blob();
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'upload';
+  const path = user.id + '/' + crypto.randomUUID() + '-' + safeName;
+  const { error } = await supabase.storage.from('creator-media').upload(path, blob, {
+    contentType,
+    upsert: false,
+    cacheControl: '3600',
+  });
+  if (error) throw error;
+  const { data } = supabase.storage.from('creator-media').getPublicUrl(path);
+  return { path, url: data.publicUrl, type: contentType.startsWith('video/') ? 'video' as const : 'image' as const, name: fileName };
+}
+
+export async function addPostToBoard(boardId: string, postId: string) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in before saving to a board.');
+  const { error } = await supabase.from('board_posts').insert({
+    board_id: boardId,
+    post_id: postId,
+    added_by: user.id,
+  });
+  if (error && error.code !== '23505') throw error;
+}

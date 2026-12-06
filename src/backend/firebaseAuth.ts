@@ -3,9 +3,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  createUserWithEmailAndPassword,
   getAuth,
   initializeAuth,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   signInWithCredential,
+  signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   type Auth,
 } from 'firebase/auth';
@@ -74,6 +78,60 @@ export async function signInWithGoogleIdToken(idToken: string, accessToken?: str
         : 'Google was verified by Firebase, but Supabase sign-in failed. Check the Supabase Google provider configuration.',
     );
   }
+}
+
+
+export async function signInWithFirebasePassword(email: string, password: string) {
+  const firebaseResult = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
+  try {
+    const { data, error } = await getSupabase().auth.signInWithPassword({ email: email.trim(), password });
+    if (error) throw error;
+    if (!data.session) throw new Error('Supabase did not create a session. Check whether email confirmation is required.');
+    return { firebaseUser: firebaseResult.user, supabaseSession: data.session };
+  } catch (error) {
+    await firebaseSignOut(getFirebaseAuth()).catch(() => undefined);
+    throw new Error(
+      error instanceof Error
+        ? `Firebase sign-in succeeded, but the matching Supabase account could not sign in: ${error.message}. Use the same email and password in both providers, or sign up with the Firebase option first.`
+        : 'Firebase sign-in succeeded, but Supabase sign-in failed.',
+    );
+  }
+}
+
+export async function signUpWithFirebasePassword(email: string, password: string, emailRedirectTo?: string) {
+  const firebaseResult = await createUserWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
+  await sendEmailVerification(firebaseResult.user);
+  try {
+    const { data, error } = await getSupabase().auth.signUp({
+      email: email.trim(),
+      password,
+      options: emailRedirectTo ? { emailRedirectTo } : undefined,
+    });
+    if (error) {
+      // A matching Supabase account may already exist. Verify the supplied
+      // password before treating it as the backend identity for this Firebase user.
+      const existing = await getSupabase().auth.signInWithPassword({ email: email.trim(), password });
+      if (existing.error || !existing.data.session) throw error;
+      return { firebaseUser: firebaseResult.user, supabaseSession: existing.data.session, needsEmailConfirmation: false };
+    }
+    return {
+      firebaseUser: firebaseResult.user,
+      supabaseSession: data.session,
+      needsEmailConfirmation: !data.session,
+    };
+  } catch (error) {
+    // Keep Firebase account so the user can retry the Supabase half after
+    // resolving a pre-existing account or confirmation requirement.
+    throw new Error(
+      error instanceof Error
+        ? `Firebase account created, but Supabase account setup needs attention: ${error.message}`
+        : 'Firebase account created, but Supabase account setup needs attention.',
+    );
+  }
+}
+
+export async function sendFirebasePasswordReset(email: string) {
+  await sendPasswordResetEmail(getFirebaseAuth(), email.trim());
 }
 
 export async function signOutFromBothAuthProviders() {

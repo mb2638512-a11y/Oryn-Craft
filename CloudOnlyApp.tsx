@@ -5,7 +5,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as SQLite from 'expo-sqlite';
 import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
-import { uploadCreatorMedia } from './src/backend/social';\nimport AccountHub from './src/backend/AccountHub';
+import { uploadCreatorMedia } from './src/backend/social';
+import AccountHub from './src/backend/AccountHub';
 
 type CloudAttachment = CloudPrompt['attachments'][number];
 const categories = ['AI','Coding','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
@@ -28,7 +29,8 @@ export default function CloudOnlyApp() {
   const [negative,setNegative] = useState('');
   const [collection,setCollection] = useState('');
   const [attachments,setAttachments] = useState<CloudAttachment[]>([]);
-  const [filter,setFilter] = useState<'all'|'draft'|'published'|'favorites'>('all');\n  const [tab,setTab] = useState<'library'|'community'>('library');
+  const [filter,setFilter] = useState<'all'|'draft'|'published'|'favorites'>('all');
+  const [tab,setTab] = useState<'library'|'community'>('library');
   const [query,setQuery] = useState('');
   const [uploading,setUploading] = useState(false);
   const [importing,setImporting] = useState(false);

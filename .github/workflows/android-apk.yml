@@ -1,12 +1,6 @@
 name: ORYN Craft Android APK (ARM64)
 
 on:
-  push:
-    branches:
-      - testing
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
   workflow_dispatch:
 
 permissions:

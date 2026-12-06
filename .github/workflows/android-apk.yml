@@ -3,7 +3,7 @@ name: ORYN Craft Android APK (ARM64)
 on:
   push:
     branches:
-      - design/faymas-inspired-gallery
+      - testing
     paths-ignore:
       - '**.md'
       - 'docs/**'

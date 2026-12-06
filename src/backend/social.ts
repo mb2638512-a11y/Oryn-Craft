@@ -218,3 +218,20 @@ export async function getPostMetrics(postIds: string[]) {
   if (error) throw error;
   return data || [];
 }
+
+
+export async function getMyCreatorPosts(limit = 30, from = 0) {
+  const supabase = getSupabase();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in to view your posts.');
+  const { data: posts, error } = await supabase.from('creator_posts')
+    .select('*').eq('user_id', user.id)
+    .order('created_at', { ascending: false }).order('id', { ascending: false })
+    .range(from, from + limit - 1);
+  if (error) throw error;
+  if (!posts?.length) return [];
+  const { data: profile, error: profileError } = await supabase.from('profiles')
+    .select('id, username, display_name, avatar_path').eq('id', user.id).maybeSingle();
+  if (profileError) throw profileError;
+  return posts.map((post) => ({ ...post, profile: profile || null }));
+}

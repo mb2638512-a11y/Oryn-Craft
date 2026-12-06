@@ -1,6 +1,6 @@
 # ORYN Craft
 
-A premium, offline-first Android prompt manager. Prompts, custom categories and selected media are stored on the device. No account or cloud backend is required.
+A premium, offline-first Android prompt manager with an optional Supabase-powered creator community. Your private library and drafts remain on-device until you explicitly publish them.
 
 ## Features
 - Dark mobile workspace: Library, Saved, Templates and Settings
@@ -87,3 +87,24 @@ The app now requires Android 10 (API 29) or newer because the pinned AlterSend n
 
 Extract the downloaded ZIP to get the APK or AAB file. GitHub Actions artifacts expire on **4 January 2027**.
 [Open the Downloads folder on the `android-downloads` branch](https://github.com/mb2638512-a11y/Oryn-Craft/tree/android-downloads/Downloads) · [View successful build #254](https://github.com/mb2638512-a11y/Oryn-Craft/actions/runs/47536997559)
+
+
+## Supabase creator community
+
+ORYN Craft includes an optional creator account and community hub backed by Supabase. The app is configured for the ORYN-Craft project using a client-safe publishable key. Never add a Supabase secret or service-role key to the mobile app.
+
+- Email/password registration and login, email verification callback, password recovery, and password update.
+- Phone OTP UI (requires an SMS provider configured in Supabase; SMS delivery may incur provider charges).
+- Google OAuth launch and deep-link callback (requires Google OAuth credentials/provider setup in Supabase and valid Android SHA-1 client configuration).
+- Public creator feed, following feed, creator profiles, likes, comments, boards, and activity notifications.
+- Explicit publishing from the local library; private local prompts are not automatically synchronized.
+- Public creator media is uploaded to the `creator-media` bucket. Private posts do not upload attached local media.
+
+### Auth provider setup
+
+Open Supabase Dashboard → Authentication → Providers:
+1. Confirm Email provider is enabled and configure the email confirmation template/redirect allow list for `oryn-craft://auth/callback`.
+2. To enable Google, configure Google OAuth Client IDs in Google Cloud and Supabase. Add local and production Android signing SHA-1 fingerprints to the Android OAuth client.
+3. Phone OTP requires a supported SMS provider and its credentials; it is not guaranteed to be free.
+
+The app's Expo scheme already includes `oryn-craft`. Rebuild the native Android app after any native configuration changes.

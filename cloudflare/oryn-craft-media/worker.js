@@ -140,7 +140,6 @@ export default {
       const xml = await response.text();
       if (!response.ok) return json({ error: 'Blomp list failed.', status: response.status, response_excerpt: xml.slice(0, 300) }, 502);
       const files = xml.split('<Contents>').slice(1).map((entry) => entry.split('</Contents>')[0]).map((part) => {
-        const part = match[1];
         const value = (tag) => { const open = '<' + tag + '>'; const close = '</' + tag + '>'; const start = part.indexOf(open); return start < 0 ? '' : part.slice(start + open.length, part.indexOf(close, start + open.length)).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>'); };
         return { key: value('Key'), bytes: Number(value('Size')) || 0, last_modified: value('LastModified'), etag: value('ETag').replace(/"/g, '') };
       });

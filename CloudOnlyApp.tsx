@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View, Linking } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Linking, Platform, Pressable, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import * as DocumentPicker from 'expo-document-picker';\nimport * as SQLite from 'expo-sqlite';
+import * as DocumentPicker from 'expo-document-picker';
+import * as SQLite from 'expo-sqlite';
 import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
 import { uploadBlompFile } from './src/backend/social';
@@ -18,7 +19,8 @@ export default function CloudOnlyApp() {
   const [loading,setLoading] = useState(true);
   const [saving,setSaving] = useState(false);
   const [publishing,setPublishing] = useState<string|null>(null);
-  const [editing,setEditing] = useState<CloudPrompt|null>(null);\n  const [editorOpen,setEditorOpen] = useState(false);
+  const [editing,setEditing] = useState<CloudPrompt|null>(null);
+  const [editorOpen,setEditorOpen] = useState(false);
   const [title,setTitle] = useState('');
   const [body,setBody] = useState('');
   const [category,setCategory] = useState('AI');
@@ -28,7 +30,8 @@ export default function CloudOnlyApp() {
   const [attachments,setAttachments] = useState<CloudAttachment[]>([]);
   const [filter,setFilter] = useState<'all'|'draft'|'published'|'favorites'>('all');
   const [query,setQuery] = useState('');
-  const [uploading,setUploading] = useState(false);\n  const [importing,setImporting] = useState(false);
+  const [uploading,setUploading] = useState(false);
+  const [importing,setImporting] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -196,7 +199,8 @@ export default function CloudOnlyApp() {
     } catch(error) { Alert.alert('Import incomplete',error instanceof Error?error.message:String(error)); }
     finally { setImporting(false); }
   }
-\n  async function toggleFavorite(item:CloudPrompt) {
+
+  async function toggleFavorite(item:CloudPrompt) {
     try { await saveCloudPrompt({...item,id:item.id,is_favorite:!item.is_favorite}); await refresh(); }
     catch(error) { Alert.alert('Update failed',String(error)); }
   }
@@ -221,7 +225,8 @@ export default function CloudOnlyApp() {
         </ScrollView>
       </KeyboardAvoidingView> : <>
         <View style={st.metrics}><View><Text style={st.metricNum}>{prompts.length}</Text><Text style={st.metricLabel}>CLOUD PROMPTS</Text></View><View><Text style={st.metricNum}>{prompts.filter(p=>p.status==='draft').length}</Text><Text style={st.metricLabel}>PRIVATE DRAFTS</Text></View><View><Text style={st.metricNum}>{prompts.filter(p=>p.status==='published').length}</Text><Text style={st.metricLabel}>PUBLISHED</Text></View></View>
-        <Pressable onPress={()=>openEditor()} style={st.primary}><Text style={st.primaryText}>＋ Create cloud prompt</Text></Pressable>\n        {Platform.OS!=='web'?<Pressable disabled={importing} onPress={()=>void importLegacyLibrary()} style={st.secondary}><Text style={st.secondaryText}>{importing?'Importing old prompts…':'Import old on-device library to cloud'}</Text></Pressable>:null}
+        <Pressable onPress={()=>openEditor()} style={st.primary}><Text style={st.primaryText}>＋ Create cloud prompt</Text></Pressable>
+        {Platform.OS!=='web'?<Pressable disabled={importing} onPress={()=>void importLegacyLibrary()} style={st.secondary}><Text style={st.secondaryText}>{importing?'Importing old prompts…':'Import old on-device library to cloud'}</Text></Pressable>:null}
         <TextInput value={query} onChangeText={setQuery} placeholder="Search your cloud library…" placeholderTextColor={palette.muted} style={st.input}/>
         <View style={st.chips}>{(['all','draft','published','favorites'] as const).map(item=><Pressable key={item} onPress={()=>setFilter(item)} style={[st.chip,filter===item&&st.chipOn]}><Text style={st.chipText}>{item.toUpperCase()}</Text></Pressable>)}</View>
         {loading?<ActivityIndicator color={palette.purple} style={{marginTop:30}}/>:<FlatList data={visible} keyExtractor={item=>item.id} contentContainerStyle={{paddingBottom:40}} ListEmptyComponent={<Text style={st.empty}>No cloud prompts yet. Create your first draft.</Text>} renderItem={({item})=><View style={st.card}>

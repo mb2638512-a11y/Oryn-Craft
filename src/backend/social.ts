@@ -202,56 +202,106 @@ export async function uploadCreatorMedia(uri: string, fileName: string, contentT
 }
 
 
-export type BlompFileUpload = { path: string; key: string; name: string; content_type: string; bytes: number; provider: 'blomp-s3-compatible' };
 
-/** Upload private files to Blomp through a short-lived, owner-scoped S3 presigned URL. */
-export async function uploadBlompFile(uri: string, fileName: string, contentType: string, folder = 'files'): Promise<BlompFileUpload> {
+export type BlompFileUpload = { path: string; key: string; name: string; content_type: string; bytes: number; provider: 'blomp-s3-compatible' };
+export type BlompStoredFile = { id: string; object_key: string; file_name: string; content_type: string; bytes: number; created_at: string };
+export type BlompUploadProgress = { loaded: number; total: number; percent: number; part: number; parts: number };
+
+async function currentBlompSession() {
   const supabase = getSupabase();
   const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user || !session.access_token) throw new Error('Sign in before uploading files.');
+  if (!session?.user || !session.access_token) throw new Error('Sign in before using cloud storage.');
+  return { supabase, session };
+}
+
+/** Upload any file size supported by the 40 GB account using S3 multipart chunks. */
+export async function uploadBlompFile(
+  uri: string,
+  fileName: string,
+  contentType: string,
+  folder = 'files',
+  onProgress?: (progress: BlompUploadProgress) => void,
+): Promise<BlompFileUpload> {
+  const { supabase, session } = await currentBlompSession();
   const response = await fetch(uri);
   if (!response.ok) throw new Error('Could not read the selected local file.');
   const blob = await response.blob();
-  if (!blob.size || blob.size > 100 * 1024 * 1024) throw new Error('Mobile upload is currently limited to 100 MB per file.');
-  const signed = await mediaWorkerRequest('/s3/sign', session.access_token, {
-    filename: fileName || 'upload.bin',
-    contentType: contentType || 'application/octet-stream',
-    size: blob.size,
-    folder,
+  if (!blob.size) throw new Error('Selected file is empty.');
+  const partSize = 8 * 1024 * 1024;
+  const totalParts = Math.ceil(blob.size / partSize);
+  if (totalParts > 10000) throw new Error('This file exceeds the S3 multipart limit of 10,000 parts.');
+  const mime = contentType || 'application/octet-stream';
+  const initiated = await mediaWorkerRequest('/s3/multipart/initiate', session.access_token, {
+    filename: fileName || 'upload.bin', contentType: mime, folder,
   });
-  const uploaded = await fetch(signed.upload_url, {
-    method: 'PUT',
-    headers: { 'Content-Type': contentType || 'application/octet-stream' },
-    body: blob,
+  const uploadedParts: Array<{ part_number: number; etag: string }> = [];
+  try {
+    for (let part = 0; part < totalParts; part++) {
+      const chunk = blob.slice(part * partSize, Math.min(blob.size, (part + 1) * partSize));
+      let lastError: unknown = null;
+      let etag = '';
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const signed = await mediaWorkerRequest('/s3/multipart/part', session.access_token, {
+            key: initiated.key, upload_id: initiated.upload_id, part_number: part + 1,
+          });
+          const partResponse = await fetch(signed.upload_url, {
+            method: 'PUT', headers: { 'Content-Type': mime }, body: chunk,
+          });
+          if (!partResponse.ok) throw new Error('Blomp part ' + (part + 1) + ' failed (' + partResponse.status + ').');
+          etag = (partResponse.headers.get('ETag') || partResponse.headers.get('etag') || '').replace(/^"|"$/g, '');
+          if (!etag) throw new Error('Blomp did not return an ETag for part ' + (part + 1) + '; multipart completion cannot be verified.');
+          lastError = null;
+          break;
+        } catch (error) { lastError = error; }
+      }
+      if (lastError) throw lastError instanceof Error ? lastError : new Error('Multipart upload failed.');
+      uploadedParts.push({ part_number: part + 1, etag });
+      const loaded = Math.min(blob.size, (part + 1) * partSize);
+      onProgress?.({ loaded, total: blob.size, percent: Math.round((loaded / blob.size) * 100), part: part + 1, parts: totalParts });
+    }
+    await mediaWorkerRequest('/s3/multipart/complete', session.access_token, {
+      key: initiated.key, upload_id: initiated.upload_id, parts: uploadedParts,
+    });
+  } catch (error) {
+    try { await mediaWorkerRequest('/s3/multipart/abort', session.access_token, { key: initiated.key, upload_id: initiated.upload_id }); } catch {}
+    throw error;
+  }
+  const { error: recordError } = await supabase.from('blomp_objects').insert({
+    user_id: session.user.id, object_key: initiated.key, file_name: fileName || 'upload.bin',
+    content_type: mime, bytes: blob.size,
   });
-  if (!uploaded.ok) throw new Error('Blomp upload failed (' + uploaded.status + '). Check bucket access and S3 compatibility.');
-  return {
-    path: 'blomp:' + signed.key,
-    key: signed.key,
-    name: fileName || 'upload.bin',
-    content_type: contentType || 'application/octet-stream',
-    bytes: blob.size,
-    provider: 'blomp-s3-compatible',
-  };
+  if (recordError) {
+    try { await mediaWorkerRequest('/s3/objects', session.access_token, { key: initiated.key }, 'DELETE'); } catch {}
+    throw new Error('File uploaded but storage index could not be saved: ' + recordError.message);
+  }
+  return { path: 'blomp:' + initiated.key, key: initiated.key, name: fileName || 'upload.bin', content_type: mime, bytes: blob.size, provider: 'blomp-s3-compatible' };
 }
 
+export async function listBlompFiles(): Promise<BlompStoredFile[]> {
+  const { supabase } = await currentBlompSession();
+  const { data, error } = await supabase.from('blomp_objects').select('id, object_key, file_name, content_type, bytes, created_at').order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []) as BlompStoredFile[];
+}
 
-/** Verify authenticated access to the configured Blomp bucket. */
-export async function checkBlompStorage(): Promise<{ ok: boolean; status: number; provider: string; bucket_access: boolean; response_excerpt?: string }> {
-  const supabase = getSupabase();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user || !session.access_token) throw new Error('Sign in before checking storage.');
+export async function checkBlompStorage() {
+  const { session } = await currentBlompSession();
   return mediaWorkerRequest('/s3/check', session.access_token, {}, 'GET');
 }
 
-/** Create a private, short-lived download URL for a Blomp object owned by the signed-in user. */
 export async function getBlompDownloadUrl(assetPath: string): Promise<string> {
-  const supabase = getSupabase();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user || !session.access_token) throw new Error('Sign in before downloading files.');
+  const { session } = await currentBlompSession();
   const key = assetPath.startsWith('blomp:') ? assetPath.slice('blomp:'.length) : assetPath;
   const signed = await mediaWorkerRequest('/s3/download', session.access_token, { key });
   return signed.download_url;
+}
+
+export async function deleteBlompFile(file: Pick<BlompStoredFile, 'id' | 'object_key'>) {
+  const { supabase, session } = await currentBlompSession();
+  await mediaWorkerRequest('/s3/objects', session.access_token, { key: file.object_key }, 'DELETE');
+  const { error } = await supabase.from('blomp_objects').delete().eq('id', file.id).eq('user_id', session.user.id);
+  if (error) throw error;
 }
 
 export async function deleteCreatorMedia(assetPath: string, resourceType: 'image' | 'video' | 'raw' = 'image') {

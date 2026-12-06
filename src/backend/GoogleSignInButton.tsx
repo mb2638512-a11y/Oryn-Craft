@@ -22,7 +22,7 @@ export default function GoogleSignInButton({ onError, label = 'Continue with Goo
     androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
     scopes: ['openid', 'profile', 'email'],
-  });
+  }, { native: 'oryn-craft:/oauthredirect' });
 
   useEffect(() => {
     if (response?.type !== 'success' || handled.current) return;

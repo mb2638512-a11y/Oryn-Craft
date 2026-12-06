@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, web, android, design/faymas-inspired-gallery]
   pull_request:
     branches: [main]
 
@@ -24,8 +24,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y librsvg2-bin
           rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
-      - name: Build P2P workspace packages for type declarations
-        run: npm run build:p2p
+      - name: Build and link the Android P2P worker bundle and native addons
+        run: npm run prepare:p2p:android
       - name: Run Expo Doctor (allow only the known Hermes V1 advisory for SDK 56)
         run: |
           set +e

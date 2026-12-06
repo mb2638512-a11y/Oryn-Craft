@@ -4,3 +4,7 @@ dist/
 web-build/
 *.log
 bundles/
+
+.env
+.env.*
+!.env.example

@@ -2,7 +2,7 @@ name: ORYN Craft — signed Android APK download
 
 on:
   push:
-    branches: [main, android-api28-full]
+    branches: [main, android]
     paths:
       - '.github/workflows/android-direct-apk.yml'
       - 'app.json'
@@ -61,42 +61,89 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Build AlterSend P2P engine and link native addons
         run: npm run prepare:p2p:android
+      - name: Set monotonically increasing Android version code
+        id: version
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const p = require('./app.json');
+          const current = Number(p.expo.android.versionCode || 1);
+          const run = Number(process.env.GITHUB_RUN_NUMBER || 1);
+          p.expo.android.versionCode = Math.max(current + 1, run + 7);
+          fs.writeFileSync('app.json', JSON.stringify(p, null, 2));
+          console.log('Android versionCode:', p.expo.android.versionCode);
+          console.log('App version:', p.expo.version);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'app_version=' + p.expo.version + '\n');
+          NODE
       - name: Validate production JavaScript bundle
         run: npx expo export --platform android --output-dir dist
+      - name: Prepare stable Android release signing key
+        id: signing
+        env:
+          ORYN_ANDROID_KEYSTORE_BASE64: ${{ secrets.ORYN_ANDROID_KEYSTORE_BASE64 }}
+          ORYN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ORYN_ANDROID_KEYSTORE_PASSWORD }}
+          ORYN_ANDROID_KEY_ALIAS: ${{ secrets.ORYN_ANDROID_KEY_ALIAS }}
+          ORYN_ANDROID_KEY_PASSWORD: ${{ secrets.ORYN_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ORYN_ANDROID_KEYSTORE_BASE64}" ] && [ -n "${ORYN_ANDROID_KEYSTORE_PASSWORD}" ] && [ -n "${ORYN_ANDROID_KEY_ALIAS}" ] && [ -n "${ORYN_ANDROID_KEY_PASSWORD}" ]; then
+            printf '%s' "${ORYN_ANDROID_KEYSTORE_BASE64}" | base64 --decode > oryn-release.keystore
+            test -s oryn-release.keystore
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "Stable release signing key is configured."
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Stable release signing secrets are not configured. This run will build a test APK only; no update release will be published."
+          fi
       - name: Generate Android project
         run: npx expo prebuild --platform android --clean --no-install
       - name: Build release APK with embedded React Native JS bundle
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+        env:
+          ORYN_ANDROID_SIGNING_READY: ${{ steps.signing.outputs.ready }}
+          ORYN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ORYN_ANDROID_KEYSTORE_PASSWORD }}
+          ORYN_ANDROID_KEY_ALIAS: ${{ secrets.ORYN_ANDROID_KEY_ALIAS }}
+          ORYN_ANDROID_KEY_PASSWORD: ${{ secrets.ORYN_ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "$ORYN_ANDROID_SIGNING_READY" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a \
+              -Pandroid.injected.signing.store.file="$GITHUB_WORKSPACE/oryn-release.keystore" \
+              -Pandroid.injected.signing.store.password="$ORYN_ANDROID_KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$ORYN_ANDROID_KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$ORYN_ANDROID_KEY_PASSWORD"
+          else
+            ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+          fi
       - name: Verify APK signature, package, compatibility and embedded JS bundle
         run: |
           set -euo pipefail
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$APK"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.oryncraft'"
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK" | grep -q "sdkVersion:'29'"
           unzip -Z1 "$APK" | grep -q '^assets/index.android.bundle$'
           unzip -Z1 "$APK" | grep -q '^lib/arm64-v8a/libbare-kit.so$'
           mkdir -p output
-          cp "$APK" output/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk
+          cp "$APK" "output/ORYN-Craft-v${{ steps.version.outputs.app_version }}-Android10plus-ARM64-${{ github.run_number }}.apk"
           sha256sum output/*.apk
       - name: Upload verified ARM64 APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: oryn-craft-v1.0.6-arm64-bundled
-          path: output/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk
+          name: oryn-craft-arm64-bundled-${{ github.run_number }}
+          path: output/*.apk
           if-no-files-found: error
           retention-days: 30
       - name: Publish direct APK download on GitHub Releases
+        if: steps.signing.outputs.ready == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: oryn-v1.0.6-arm64-bundled-build-${{ github.run_number }}
-          name: ORYN Craft v1.0.6 — Android 10+ ARM64 bundled test build
+          tag_name: oryn-v${{ steps.version.outputs.app_version }}-arm64-build-${{ github.run_number }}
+          name: ORYN Craft v${{ steps.version.outputs.app_version }} — Android ARM64 update build ${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           prerelease: true
           generate_release_notes: true
           body: |
-            ARM64 release APK with the React Native JavaScript bundle embedded and verified.
-            If Android reports a signature conflict with an older ORYN Craft installation, uninstall the old copy first. Back up your library before uninstalling.
-          files: output/ORYN-Craft-v1.0.6-Android10plus-ARM64-bundled.apk
+            ARM64 release APK signed with the stable ORYN Craft release key, with the React Native JavaScript bundle embedded and verified.
+            Install this update over the existing ORYN Craft app. With the same signing certificate, Android replaces the old version and keeps app data. Do not uninstall if Android reports a signature conflict; investigate the signing key first.
+          files: output/*.apk

@@ -1,0 +1,44 @@
+name: Android and community checks
+
+on:
+  push:
+    branches: [main, design/faymas-inspired-gallery]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  android-community-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository and pinned submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare Android native addons and P2P bundle
+        run: npm run prepare:p2p:android
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Export Android JavaScript bundle
+        run: npx expo export --platform android --output-dir dist-ci
+
+      - name: Upload Android export for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: oryn-android-js-export
+          path: dist-ci
+          if-no-files-found: error
+          retention-days: 7

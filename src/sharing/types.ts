@@ -68,6 +68,9 @@ export interface SharedPromptRecord {
   id: number;
   title: string;
   body?: string;
+  negativePrompt?: string;
+  /** ID of the shared image attachment selected as this prompt's cover. */
+  coverAttachmentId?: string;
   category: string;
   tags: string[];
   collection?: string;
@@ -85,6 +88,7 @@ export interface SharedPromptRecord {
     body: string;
     category: string;
     tags: string[];
+    negativePrompt?: string;
     createdAt: string;
   }>;
 }

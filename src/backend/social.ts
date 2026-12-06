@@ -121,6 +121,9 @@ export async function uploadCreatorMedia(uri: string, fileName: string, contentT
   const response = await fetch(uri);
   if (!response.ok) throw new Error('Could not read the selected local media file.');
   const blob = await response.blob();
+  const allowedTypes = new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm']);
+  if (!allowedTypes.has(contentType)) throw new Error('This media format is not supported by creator uploads.');
+  if (blob.size > 25 * 1024 * 1024) throw new Error('Creator uploads are limited to 25 MB per file.');
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-100) || 'upload';
   const path = user.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 10) + '-' + safeName;
   const { error } = await supabase.storage.from('creator-media').upload(path, blob, {
@@ -159,11 +162,21 @@ export async function updateCreatorPost(postId: string, changes: { title: string
   const supabase = getSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Sign in before editing a post.');
+  const { data: current, error: readError } = await supabase.from('creator_posts')
+    .select('media').eq('id', postId).eq('user_id', user.id).single();
+  if (readError) throw readError;
+  const media = Array.isArray(current.media) ? current.media as Array<{path?:string}> : [];
+  const mediaPaths = media.map((item) => item.path).filter((path): path is string => Boolean(path));
+  if (changes.visibility === 'private' && mediaPaths.length) {
+    const { error: mediaError } = await supabase.storage.from('creator-media').remove(mediaPaths);
+    if (mediaError) throw new Error('Could not make the attached public media private. The post was not changed.');
+  }
   const { error } = await supabase.from('creator_posts').update({
     title: changes.title.trim(),
     prompt_body: changes.prompt_body,
     category: changes.category,
     visibility: changes.visibility,
+    ...(changes.visibility === 'private' ? { media: [] } : {}),
     updated_at: new Date().toISOString(),
   }).eq('id', postId).eq('user_id', user.id);
   if (error) throw error;
@@ -173,8 +186,17 @@ export async function deleteCreatorPost(postId: string) {
   const supabase = getSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Sign in before deleting a post.');
+  const { data: current, error: readError } = await supabase.from('creator_posts')
+    .select('media').eq('id', postId).eq('user_id', user.id).single();
+  if (readError) throw readError;
+  const media = Array.isArray(current.media) ? current.media as Array<{path?:string}> : [];
+  const mediaPaths = media.map((item) => item.path).filter((path): path is string => Boolean(path));
   const { error } = await supabase.from('creator_posts').delete().eq('id', postId).eq('user_id', user.id);
   if (error) throw error;
+  if (mediaPaths.length) {
+    const { error: cleanupError } = await supabase.storage.from('creator-media').remove(mediaPaths);
+    if (cleanupError) throw new Error('Post deleted, but its uploaded media could not be cleaned up: ' + cleanupError.message);
+  }
 }
 
 export async function recordPostView(postId: string) {

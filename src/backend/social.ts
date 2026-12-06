@@ -93,11 +93,14 @@ export async function togglePostLike(postId: string, liked: boolean) {
 }
 
 export async function addPostComment(postId: string, body: string) {
+  const normalizedBody = body.trim();
+  if (!normalizedBody) throw new Error('Comment cannot be empty.');
+  if (normalizedBody.length > 2000) throw new Error('Comments are limited to 2,000 characters.');
   const supabase = getSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error('Sign in to comment.');
   const { data, error } = await supabase.from('post_comments')
-    .insert({ post_id: postId, user_id: user.id, body: body.trim() })
+    .insert({ post_id: postId, user_id: user.id, body: normalizedBody })
     .select().single();
   if (error) throw error;
   return data;

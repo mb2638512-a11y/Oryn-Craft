@@ -123,7 +123,7 @@ export default {
       const body = await request.json().catch(() => null);
       const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'application/pdf', 'text/plain', 'application/zip', 'application/octet-stream']);
       if (!body || !allowed.has(body.contentType || '') || !Number.isFinite(body.size) || body.size <= 0 || body.size > 5 * 1024 * 1024 * 1024) return json({ error: 'Invalid file type or size. Maximum single PUT size is 5 GiB.' }, 400);
-      const folder = String(body.folder || 'files').replace(/[^a-zA-Z0-9/_-]/g, '').replace(/^\\/+|\\/+$/g, '');
+      const folder = String(body.folder || 'files').replace(/[^a-zA-Z0-9/_-]/g, '').split('/').filter(Boolean).join('/');
       if (!folder || folder.split('/').some((part) => part === '.' || part === '..')) return json({ error: 'Invalid storage folder.' }, 400);
       const safeName = String(body.filename || 'upload.bin').split(/[\\\\/]/).pop().replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 120) || 'upload.bin';
       const key = 'oryn-craft/' + user.id + '/' + folder + '/' + crypto.randomUUID() + '-' + safeName;

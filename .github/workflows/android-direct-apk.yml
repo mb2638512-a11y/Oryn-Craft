@@ -73,7 +73,7 @@ jobs:
           fs.writeFileSync('app.json', JSON.stringify(p, null, 2));
           console.log('Android versionCode:', p.expo.android.versionCode);
           console.log('App version:', p.expo.version);
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'app_version=' + p.expo.version + '\\n');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'app_version=' + p.expo.version + '\n');
           NODE
       - name: Validate production JavaScript bundle
         run: npx expo export --platform android --output-dir dist

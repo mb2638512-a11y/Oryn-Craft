@@ -26,6 +26,18 @@ A premium, offline-first Android prompt manager. Prompts, custom categories and 
 - **Creator Portfolio:** curate selected prompts and export a styled, shareable HTML portfolio using the Android share sheet. The export includes prompt text, tags and attachment counts; original media files are not embedded or uploaded.
 - These tools work offline and reuse the existing prompt library. No public profile hosting, remote AI service, or automatic image/video generation is implied.
 
+## Creative Studio & API Hub
+
+- A dedicated Creative Studio is available from the main navigation.
+- Upload or crop a reference image, select a connected vision model, and request structured image analysis that returns editable JSON, a generation prompt and a negative prompt.
+- Copy the JSON/prompt independently, edit both outputs, export JSON through the Android share sheet, and save a generated prompt (with its reference image) into the local ORYN library.
+- API Hub connection options: OpenAI, OpenRouter, Google Gemini, Anthropic, NVIDIA NIM, Ollama / LM Studio, and custom OpenAI-compatible endpoints.
+- Model catalogs can be synced from provider endpoints. The app caches up to 120 model IDs per provider; image-input capability depends on the selected model and provider account.
+- API keys are stored separately with Expo SecureStore. Provider metadata and model lists are stored in the app's private document directory. Removing a connection deletes its stored key.
+- Image bytes are sent to the provider selected by the user when analysis is run. The app does not claim that an image's original hidden prompt, seed, camera settings or metadata can always be recovered; analysis is a reconstruction from visible content.
+- Local Ollama/LM Studio access requires a reachable HTTP endpoint. On Android, `localhost` refers to the phone itself; a PC-hosted model usually needs the PC's LAN address and a network that permits access.
+- Provider model-list endpoints and vision request formats vary. A provider may restrict model discovery, and not every returned model accepts images; users should choose a vision-capable model.
+
 ## Backup, selective export and phone-to-phone restore
 - A visual Export Library flow offers selected prompts, one category, or the entire library.
 - Choose whether to include image/video attachments and prompt version history. Media-inclusive backups can be large.

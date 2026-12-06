@@ -2,6 +2,10 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
+  // Firebase 12 exposes this symbol in the React Native runtime entrypoint;
+  // its shared TypeScript declarations currently omit the RN-only export.
+  // @ts-expect-error Firebase RN runtime export is missing from shared typings.
+  getReactNativePersistence,
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   getAuth,
@@ -13,7 +17,6 @@ import {
   signOut as firebaseSignOut,
   type Auth,
 } from 'firebase/auth';
-import { getReactNativePersistence } from 'firebase/auth';
 import { getSupabase } from './client';
 
 const firebaseConfig = {

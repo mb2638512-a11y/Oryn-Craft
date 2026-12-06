@@ -120,7 +120,7 @@ export async function createBoard(title: string, description = '', visibility: '
 export type CreatorMediaFolder = 'avatars' | 'covers' | 'creator-posts' | 'studio-attachments';
 export type CreatorMediaUpload = { path: string; url: string; type: 'image' | 'video'; name: string; public_id: string; bytes?: number; width?: number; height?: number; duration?: number };
 
-const mediaUploadEndpoint = process.env.EXPO_PUBLIC_MEDIA_UPLOAD_ENDPOINT || '';
+const mediaUploadEndpoint = process.env.EXPO_PUBLIC_MEDIA_UPLOAD_ENDPOINT || 'https://oryn-craft-media.oryncraft.workers.dev';
 
 async function mediaWorkerRequest(path: string, accessToken: string, body: Record<string, unknown>, method: 'POST' | 'DELETE' = 'POST') {
   if (!mediaUploadEndpoint) throw new Error('Cloudinary upload service abhi configure nahi hai. App update ke baad service endpoint set karna hoga.');

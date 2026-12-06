@@ -4,16 +4,6 @@ name: ORYN Craft — signed Android APK download
 on:
   push:
     branches: [android, testing]
-    paths:
-      - '.github/workflows/android-direct-apk.yml'
-      - 'app.json'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'App.tsx'
-      - 'src/**'
-      - 'assets/**'
-      - 'scripts/**'
-      - 'vendor/**'
   workflow_dispatch:
 
 permissions:

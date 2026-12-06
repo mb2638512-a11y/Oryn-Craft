@@ -1,0 +1,29 @@
+name: Sync platform branches from main
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: oryn-platform-branch-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Mirror main into web and android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Update platform branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push --force origin "${GITHUB_SHA}:refs/heads/web"
+          git push --force origin "${GITHUB_SHA}:refs/heads/android"

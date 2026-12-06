@@ -27,6 +27,8 @@ export default function WebExperience() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [authProvider, setAuthProvider] = useState<'supabase'|'firebase'>('supabase');
   const [authMode, setAuthMode] = useState<'signin'|'signup'>('signin');
   const [authBusy, setAuthBusy] = useState(false);
@@ -40,7 +42,10 @@ export default function WebExperience() {
       setSession(data.session);
       setChecking(false);
     }).catch(() => setChecking(false));
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      setSession(next);
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
+    });
     return () => data.subscription.unsubscribe();
   }, []);
 
@@ -102,12 +107,28 @@ export default function WebExperience() {
     } finally { setAuthBusy(false); }
   }
 
+  async function updateSupabasePassword() {
+    if (newPassword.length < 8) { setNotice('Use a password with at least 8 characters.'); return; }
+    setAuthBusy(true);
+    try {
+      const { error } = await getSupabase().auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setPasswordRecovery(false);
+      setNewPassword('');
+      setNotice('Your Supabase password has been updated.');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not update your password.');
+    } finally { setAuthBusy(false); }
+  }
+
   async function signOut() {
     await signOutFromBothAuthProviders();
     setSection('workspace');
   }
 
   if (checking) return <View style={s.loading}><ActivityIndicator color={purple} size="large"/><Text style={s.muted}>Preparing your cloud workspace…</Text></View>;
+
+  if (passwordRecovery) return <View style={s.page}><View style={s.authCard}><Text style={s.cardTitle}>Choose a new Supabase password</Text><Text style={s.cardCopy}>Your recovery link is verified. Set a new password to finish.</Text><Text style={s.fieldLabel}>NEW PASSWORD</Text><TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor="#8F879C" style={s.emailInput}/><Pressable disabled={authBusy} onPress={updateSupabasePassword} style={[s.primaryButton,s.fullButton,authBusy&&s.disabled]}><Text style={s.primaryText}>{authBusy?'Updating…':'Update password'}</Text></Pressable>{notice?<Text style={s.notice}>{notice}</Text>:null}</View></View>;
 
   if (!session) {
     return <View style={s.page}>

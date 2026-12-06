@@ -201,12 +201,56 @@ export async function uploadCreatorMedia(uri: string, fileName: string, contentT
   };
 }
 
+
+export type BlompFileUpload = { path: string; key: string; name: string; content_type: string; bytes: number; provider: 'blomp-s3-compatible' };
+
+/** Upload private files to Blomp through a short-lived, owner-scoped S3 presigned URL. */
+export async function uploadBlompFile(uri: string, fileName: string, contentType: string, folder = 'files'): Promise<BlompFileUpload> {
+  const supabase = getSupabase();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user || !session.access_token) throw new Error('Sign in before uploading files.');
+  const response = await fetch(uri);
+  if (!response.ok) throw new Error('Could not read the selected local file.');
+  const blob = await response.blob();
+  if (!blob.size || blob.size > 100 * 1024 * 1024) throw new Error('Mobile upload is currently limited to 100 MB per file.');
+  const signed = await mediaWorkerRequest('/s3/sign', session.access_token, {
+    filename: fileName || 'upload.bin',
+    contentType: contentType || 'application/octet-stream',
+    size: blob.size,
+    folder,
+  });
+  const uploaded = await fetch(signed.upload_url, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType || 'application/octet-stream' },
+    body: blob,
+  });
+  if (!uploaded.ok) throw new Error('Blomp upload failed (' + uploaded.status + '). Check bucket access and S3 compatibility.');
+  return {
+    path: 'blomp:' + signed.key,
+    key: signed.key,
+    name: fileName || 'upload.bin',
+    content_type: contentType || 'application/octet-stream',
+    bytes: blob.size,
+    provider: 'blomp-s3-compatible',
+  };
+}
+
+/** Create a private, short-lived download URL for a Blomp object owned by the signed-in user. */
+export async function getBlompDownloadUrl(assetPath: string): Promise<string> {
+  const supabase = getSupabase();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user || !session.access_token) throw new Error('Sign in before downloading files.');
+  const key = assetPath.startsWith('blomp:') ? assetPath.slice('blomp:'.length) : assetPath;
+  const signed = await mediaWorkerRequest('/s3/download', session.access_token, { key });
+  return signed.download_url;
+}
+
 export async function deleteCreatorMedia(assetPath: string, resourceType: 'image' | 'video' | 'raw' = 'image') {
   if (!assetPath) return;
   const supabase = getSupabase();
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.user || !session.access_token) throw new Error('Sign in before deleting media.');
-  // Backward compatibility for assets uploaded to the former Supabase Storage bucket.
+  if (assetPath.startsWith('blomp:')) {\n    await mediaWorkerRequest('/s3/objects', session.access_token, { key: assetPath.slice('blomp:'.length) }, 'DELETE');\n    return;\n  }\n  // Backward compatibility for assets uploaded to the former Supabase Storage bucket.
   if (!assetPath.startsWith('http') && assetPath.startsWith(session.user.id + '/')) {
     const { error } = await supabase.storage.from('creator-media').remove([assetPath]);
     if (error) throw error;

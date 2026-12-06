@@ -78,8 +78,10 @@ export async function signInWithGoogleIdToken(idToken: string, accessToken?: str
 
 export async function signOutFromBothAuthProviders() {
   const supabase = getSupabase();
-  const auth = getFirebaseAuth();
-  const results = await Promise.allSettled([supabase.auth.signOut(), firebaseSignOut(auth)]);
+  const results = await Promise.allSettled([
+    supabase.auth.signOut(),
+    firebaseAuthInstance ? firebaseSignOut(firebaseAuthInstance) : Promise.resolve(),
+  ]);
   const failed = results.find(result => result.status === 'rejected');
   if (failed && failed.status === 'rejected') throw failed.reason;
 }

@@ -80,7 +80,7 @@ The Worker already has the Supabase project URL and publishable key as non-secre
 The same Worker now supports Blomp's S3-compatible endpoint using path-style addressing. The Blomp endpoint, region, bucket identifier and access credentials are stored only as Cloudflare Worker secrets; never add them to app environment variables, GitHub, or source files.
 
 - Worker routes: `POST /s3/sign` (short-lived upload URL), `POST /s3/download` (short-lived private download URL), `DELETE /s3/objects` (owner-scoped delete), and authenticated `GET /s3/check` (bucket listing/connection check).
-- App backend exports `uploadBlompFile`, `getBlompDownloadUrl`, and reuses `deleteCreatorMedia` for `blomp:` object references.
+- App backend exports `checkBlompStorage`, `uploadBlompFile`, `getBlompDownloadUrl`, and reuses `deleteCreatorMedia` for `blomp:` object references.
 - Uploads are private and keyed under `oryn-craft/<Supabase-user-id>/...`; the Worker validates the Supabase JWT and prevents cross-user reads/deletes.
 - Mobile helper currently limits a single file to 100 MiB to avoid loading huge files into app memory. The Worker presign endpoint accepts up to 5 GiB per single PUT; multipart/resumable uploads are not implemented yet.
 - Blomp is an additional private object store, not a replacement for Cloudinary's image/video delivery. Existing public creator images/videos continue using Cloudinary.

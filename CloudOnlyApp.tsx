@@ -88,7 +88,7 @@ export default function CloudOnlyApp() {
     if (!email.trim()) return Alert.alert('Email required','Enter your email to receive a secure sign-in link.');
     setAuthBusy(true);
     try {
-      const {error} = await getSupabase().auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:'oryn-craft://auth/callback'}});
+      const {error} = await getSupabase().auth.signInWithOtp({email:email.trim(),options:Platform.OS==='web'?{}:{emailRedirectTo:'oryn-craft://auth/callback'}});
       if(error) throw error;
       Alert.alert('Check your email','A secure sign-in link has been sent. Open it on this device to continue.');
     } catch(error) { Alert.alert('Sign-in failed',error instanceof Error?error.message:String(error)); }

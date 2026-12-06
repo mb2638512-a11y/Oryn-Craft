@@ -1,0 +1,4 @@
+{
+  "branch": "testing",
+  "purpose": "Build and verify the web and Android release candidates before promotion to platform branches."
+}

@@ -171,3 +171,14 @@ The app's Expo scheme already includes `oryn-craft`. Rebuild the native Android 
 - Run the rollback-safe database integration test in a disposable Supabase database with a database-owner role: `supabase/tests/creator_social_e2e.sql`. It creates synthetic users inside a transaction and rolls all test data back.
 - The database test covers RLS isolation, public/private post visibility, follow/like/comment actions, notification triggers, boards, analytics, creator self-view/copy exclusion and self-follow protection.
 - A real email inbox, Google OAuth credentials, an SMS provider and physical Android devices are still required to complete provider-level and device-level acceptance testing.
+
+
+## Platform branches and release automation
+
+- `main` is the single source of truth for shared ORYN Craft application code.
+- `web` and `android` are platform mirror branches. On every push to `main`, GitHub Actions synchronizes both branches to the exact same source commit.
+- The Web workflow exports the Expo browser build and uploads it as a downloadable Actions artifact.
+- The Android workflow builds an ARM64 APK and publishes a prerelease download. Its Android package ID remains `com.oryncraft`; the workflow increments `versionCode` on each build so a compatible update can replace the installed version.
+- With the same Android signing certificate, installing a newer APK updates the existing app in place and normally preserves its local data. Android still requires user confirmation for sideloaded APK installation; silent installation is not available to an ordinary app.
+- Do not develop independent product changes directly on `web` or `android`. Merge shared changes into `main`; the platform branches are mirrors and may be force-synchronized.
+- Current CI and device acceptance checks must pass before promoting the current draft project into `main`.

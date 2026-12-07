@@ -34,11 +34,17 @@ let firebaseAuthInstance: Auth | null = null;
 
 export async function ensureFirebaseSupabaseRole(user: User) {
   const tokenResult = await user.getIdTokenResult();
-  if (tokenResult.claims.role === 'authenticated') return;
-  const idToken = await user.getIdToken();
-  const { data, error } = await getSupabase().functions.invoke('firebase-set-role', { body: { idToken, uid: user.uid } });
-  if (error) throw new Error('Firebase login succeeded, but Supabase access could not be enabled. Configure the Firebase Admin service-account secret for the firebase-set-role Edge Function. ' + error.message);
-  if (!data?.success) throw new Error(data?.error || 'Firebase role assignment failed.');
+  const roleIsReady = tokenResult.claims.role === 'authenticated';
+  const emailClaimIsFresh = tokenResult.claims.email_verified === user.emailVerified;
+  if (roleIsReady && emailClaimIsFresh) return;
+  if (!roleIsReady) {
+    const idToken = await user.getIdToken();
+    const { data, error } = await getSupabase().functions.invoke('firebase-set-role', { body: { idToken, uid: user.uid } });
+    if (error) throw new Error('Firebase login succeeded, but Supabase access could not be enabled. Configure the Firebase Admin service-account secret for the firebase-set-role Edge Function. ' + error.message);
+    if (!data?.success) throw new Error(data?.error || 'Firebase role assignment failed.');
+  }
+  // Refresh after email verification changes so the verified email claim is
+  // present before the legacy profile UUID is resolved.
   await user.getIdToken(true);
 }
 

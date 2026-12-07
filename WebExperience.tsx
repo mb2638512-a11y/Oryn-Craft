@@ -25,7 +25,8 @@ import {
 } from './src/backend/firebaseAuth';
 import CloudOnlyApp from './CloudOnlyApp';
 import AccountHub from './src/backend/AccountHub';
-import { brand, categoryColorFor, orynLightTheme, orynTheme, promptCategories } from './src/theme';
+import { listCloudPrompts, type CloudPrompt } from './src/backend/library';
+import { brand, categoryColorFor, categoryGlyph, orynLightTheme, orynTheme, promptCategories } from './src/theme';
 import type { OrynPalette } from './src/theme';
 import { useTheme } from './src/theme/ThemeContext';
 import ThemeToggle from './src/theme/ThemeToggle';
@@ -119,6 +120,12 @@ const initialDemoPrompts: DemoPrompt[] = [
   },
 ];
 
+function formatShortDate(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 export default function WebExperience() {
   const { width } = useWindowDimensions();
   const { dark } = useTheme();
@@ -166,6 +173,15 @@ export default function WebExperience() {
   const [notice, setNotice] = useState('');
   const [noticeTone, setNoticeTone] = useState<NoticeTone>('success');
   const [section, setSection] = useState<Section>('workspace');
+  const [dashPrompts, setDashPrompts] = useState<CloudPrompt[]>([]);
+  useEffect(() => {
+    if (!session || section !== 'workspace') return;
+    let active = true;
+    listCloudPrompts()
+      .then((rows) => { if (active) setDashPrompts(rows); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [session, section]);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -330,6 +346,23 @@ export default function WebExperience() {
                     <FeatureRow icon="⌁" title="Cloud mind" copy="One living workspace across web and Android." color={t.cyan} />
                     <FeatureRow icon="◌" title="Creator network" copy="Publish only when an idea is ready." color={t.green} />
                   </View>
+                  <View style={s.authFloatStack}>
+                    <View style={[s.authMiniCard, s.authMiniCardA]}>
+                      <View style={s.authMiniTop}>
+                        <View style={[s.showcaseChip, { backgroundColor: `${categoryColorFor(initialDemoPrompts[0].category, dark)}1F`, borderColor: `${categoryColorFor(initialDemoPrompts[0].category, dark)}45` }]}>
+                          <Text style={[s.showcaseChipText, { color: categoryColorFor(initialDemoPrompts[0].category, dark) }]}>{categoryGlyph(initialDemoPrompts[0].category)}  {initialDemoPrompts[0].category.toUpperCase()}</Text>
+                        </View>
+                        <Text style={s.authMiniHeart}>♥</Text>
+                      </View>
+                      <Text style={s.authMiniTitle}>{initialDemoPrompts[0].title}</Text>
+                      <Text numberOfLines={2} style={s.authMiniBody}>{initialDemoPrompts[0].body}</Text>
+                    </View>
+                    <View style={[s.authMiniCard, s.authMiniCardB]}>
+                      <Text style={s.authMiniKicker}>THIS WEEK IN YOUR LIBRARY</Text>
+                      <SparkBars values={[2, 4, 3, 6, 5, 8, 7]} color={t.cyan} barHeight={30} />
+                      <Text style={s.authMiniBody}>Your ideas, quietly growing.</Text>
+                    </View>
+                  </View>
                 </>
               ) : null}
             </View>
@@ -481,6 +514,17 @@ export default function WebExperience() {
                     <View style={s.trustPill}><Text style={[s.trustIcon, { color: t.violet2 }]}>◇</Text><Text style={s.trustItem}>Private drafts</Text></View>
                     <View style={s.trustPill}><Text style={[s.trustIcon, { color: t.green }]}>◎</Text><Text style={s.trustItem}>Creator community</Text></View>
                   </View>
+                  <View style={s.socialRow}>
+                    <View style={s.avatarCluster}>
+                      {['A', 'M', 'S', 'K'].map((ch, i) => (
+                        <View key={ch} style={[s.avatarDot, { backgroundColor: [t.violet, t.cyan, t.coral, t.green][i], marginLeft: i ? -8 : 0 }]}><Text style={s.avatarDotText}>{ch}</Text></View>
+                      ))}
+                    </View>
+                    <View>
+                      <Text style={[s.starRow, { color: t.yellow }]}>★★★★★</Text>
+                      <Text style={s.socialText}>Loved by creators building with ORYN</Text>
+                    </View>
+                  </View>
                 </View>
 
                 <View nativeID="oryn-demo" style={[s.demoWrap, stacked && s.demoWrapStacked]}>
@@ -488,6 +532,12 @@ export default function WebExperience() {
                   <TiltCard maxTilt={4}>
                     <LiveDemo onSignIn={() => openPublicPage(true)} />
                   </TiltCard>
+                  {!stacked ? (
+                    <>
+                      <FloatChip icon="⌁" title="Cloud mind active" sub="Synced on every device" color={t.cyan} style={{ position: 'absolute', top: -16, left: -20, zIndex: 6 }} />
+                      <FloatChip icon="✦" title="One library" sub="Web · Android · Cloud" color={t.violet2} style={{ position: 'absolute', bottom: -16, right: -8, zIndex: 6 }} />
+                    </>
+                  ) : null}
                 </View>
               </View>
             </View>
@@ -506,6 +556,52 @@ export default function WebExperience() {
                 <FeatureCard delay={120} number="02" icon="⌁" color={t.cyan} title="Cloud mind" body="One living workspace across web and Android. Draft privately, attach references and continue exactly where you left off." />
                 <FeatureCard delay={240} number="03" icon="◌" color={t.green} title="Share on your terms" body="Keep work private while it is forming, then publish selected pieces to the creator community whenever you choose." />
               </View>
+            </View>
+
+            {/* Showcase — library cards grid */}
+            <View style={[s.section, mobile && s.sectionMobile]}>
+              <Reveal style={{ width: '100%', alignItems: 'center' }}>
+                <Text style={s.sectionKicker}>FRESH FROM THE LIBRARY</Text>
+                <Text style={[s.sectionTitle, mobile && s.sectionTitleMobile]}>Ideas worth keeping.</Text>
+                <Text style={s.sectionIntro}>Real prompts from the ORYN demo library — save the ones that spark something.</Text>
+              </Reveal>
+              <View style={[s.showcaseGrid, stacked && s.showcaseGridMobile]}>
+                {initialDemoPrompts.slice(0, 4).map((prompt, i) => (
+                  <ShowcaseCard key={prompt.id} prompt={prompt} delay={i * 110} />
+                ))}
+              </View>
+            </View>
+
+            {/* AI spark band */}
+            <View style={[s.section, mobile && s.sectionMobile]}>
+              <Reveal style={{ width: '100%', maxWidth: 1180 }}>
+                <View style={[s.aiBand, stacked && s.aiBandMobile]}>
+                  <View style={s.aiBandCopy}>
+                    <Text style={s.sectionKicker}>AI SPARK</Text>
+                    <Text style={[s.aiBandTitle, mobile && s.aiBandTitleMobile]}>Type a spark. Watch directions bloom.</Text>
+                    <Text style={s.aiBandBody}>Drop a rough prompt into ORYN and spin it into scenes, shots and styles — then file each direction back into your library, tagged and ready.</Text>
+                    <Pressable onPress={() => openPublicPage(true)} style={({ pressed }) => [s.primaryButton, pressed && s.pressed]}>
+                      <Text style={s.primaryText}>Try it free  →</Text>
+                    </Pressable>
+                  </View>
+                  <View style={s.aiMock}>
+                    <View style={s.aiInputPill}>
+                      <Text style={s.aiInputSpark}>✦</Text>
+                      <Text numberOfLines={1} style={s.aiInputText}>rainy neon street, hopeful mood, slow dolly-in…</Text>
+                    </View>
+                    <Text style={s.aiArrow}>↓</Text>
+                    <View style={[s.aiDirs, stacked && s.aiDirsMobile]}>
+                      {initialDemoPrompts.slice(0, 3).map((pr) => (
+                        <View key={pr.id} style={s.aiDirCard}>
+                          <Text style={[s.aiDirGlyph, { color: categoryColorFor(pr.category, dark) }]}>{categoryGlyph(pr.category)}</Text>
+                          <Text numberOfLines={1} style={s.aiDirTitle}>{pr.title}</Text>
+                          <Text style={s.aiDirSub}>{pr.category.toUpperCase()}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                </View>
+              </Reveal>
             </View>
 
             {/* Workflow */}
@@ -593,6 +689,26 @@ export default function WebExperience() {
     profile: brand.profileTitle,
   };
   const initials = (session.user.email || 'O').slice(0, 1).toUpperCase();
+  const publishedCount = dashPrompts.filter((p) => p.status === 'published').length;
+  const favoriteCount = dashPrompts.filter((p) => p.is_favorite).length;
+  const usageTotal = dashPrompts.reduce((sum, p) => sum + (p.usage_count || 0), 0);
+  const collectionMap = new Map<string, number>();
+  dashPrompts.forEach((p) => { if (p.collection) collectionMap.set(p.collection, (collectionMap.get(p.collection) || 0) + 1); });
+  const collectionCount = collectionMap.size;
+  const collectionBars = Array.from(collectionMap.values()).sort((a, b) => b - a).slice(0, 7);
+  while (collectionBars.length < 7) collectionBars.push(0);
+  const dayKeyOf = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10); };
+  const last7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d; });
+  const last7Keys = last7.map((d) => d.toISOString().slice(0, 10));
+  const dayLabels = last7.map((d) => d.toLocaleDateString(undefined, { weekday: 'narrow' }));
+  const countByDay = (list: CloudPrompt[]) => last7Keys.map((k) => list.filter((p) => dayKeyOf(p.created_at) === k).length);
+  const created7 = countByDay(dashPrompts);
+  const published7 = countByDay(dashPrompts.filter((p) => p.status === 'published'));
+  const favorites7 = countByDay(dashPrompts.filter((p) => p.is_favorite));
+  const created7Sum = created7.reduce((a, b) => a + b, 0);
+  const max7 = Math.max(1, ...created7);
+  const recentPrompts = [...dashPrompts].sort((a, b) => (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at)).slice(0, 5);
+  const syncPct = dashPrompts.length ? Math.max(8, Math.round((publishedCount / dashPrompts.length) * 100)) : 8;
 
   return (
     <View style={s.appShell}>
@@ -641,6 +757,12 @@ export default function WebExperience() {
               <View style={s.neuralOrb}><Text style={s.neuralOrbText}>✦</Text></View>
               <Text style={s.neuralTitle}>Cloud mind active</Text>
               <Text style={s.neuralCopy}>Every saved thought is synced across your devices.</Text>
+              <View style={s.sideBarTrack}><View style={[s.sideBarFill, { width: `${syncPct}%` }]} /></View>
+              <View style={s.sideStatsRow}>
+                <View><Text style={s.sideStatNum}>{dashPrompts.length}</Text><Text style={s.sideStatLabel}>PROMPTS</Text></View>
+                <View><Text style={s.sideStatNum}>{publishedCount}</Text><Text style={s.sideStatLabel}>SHARED</Text></View>
+                <View><Text style={s.sideStatNum}>{favoriteCount}</Text><Text style={s.sideStatLabel}>FAVS</Text></View>
+              </View>
               <View style={s.neuralStatus}>
                 <View style={s.liveDot} />
                 <Text style={s.neuralStatusText}>ALL SYSTEMS NOMINAL</Text>
@@ -681,6 +803,63 @@ export default function WebExperience() {
         ) : null}
 
         <View style={s.appContent}>
+          {section === 'workspace' ? (
+            <View style={[s.dashStatsWrap, mobile && s.dashStatsWrapMobile]}>
+              <View style={s.dashStatsRow}>
+                <StatCard label="Prompts saved" value={dashPrompts.length} caption={`+${created7Sum} this week`} icon="⌘" color={t.cyan} bars={created7} />
+                <StatCard label="Shared with community" value={publishedCount} caption={publishedCount ? 'Live now' : 'Nothing shared yet'} icon="↗" color={t.green} bars={published7} />
+                <StatCard label="Favourites" value={favoriteCount} caption={favoriteCount ? 'Your best sparks' : 'Tap a star on any prompt'} icon="☆" color={t.coral} bars={favorites7} />
+                <StatCard label="Collections" value={collectionCount} caption={`${usageTotal} total uses`} icon="▣" color={t.violet2} bars={collectionBars} />
+              </View>
+              {!mobile ? (
+                <View style={s.dashFinanceRow}>
+                  <View style={s.activityCard}>
+                    <View style={s.cardHead}>
+                      <View>
+                        <Text style={s.cardHeadTitle}>Creative activity</Text>
+                        <Text style={s.cardHeadSub}>Prompts created · last 7 days</Text>
+                      </View>
+                      <View style={s.activityTotal}>
+                        <Text style={s.activityTotalNum}>{created7Sum}</Text>
+                        <Text style={s.cardHeadSub}>NEW</Text>
+                      </View>
+                    </View>
+                    <View style={s.chartRow}>
+                      {created7.map((v, i) => (
+                        <View key={i} style={s.chartCol}>
+                          <Text style={s.chartVal}>{v > 0 ? v : ''}</Text>
+                          <View style={[s.chartBar, { height: Math.max(6, (v / max7) * 86), backgroundColor: i === 6 ? t.violet : `${t.violet}59` }]} />
+                          <Text style={s.chartDay}>{dayLabels[i]}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                  <View style={s.recentCard}>
+                    <View style={s.cardHead}>
+                      <View>
+                        <Text style={s.cardHeadTitle}>Recent prompts</Text>
+                        <Text style={s.cardHeadSub}>Your latest sparks</Text>
+                      </View>
+                    </View>
+                    {recentPrompts.length ? recentPrompts.map((p) => (
+                      <View key={p.id} style={s.recentRow}>
+                        <View style={[s.recentDot, { backgroundColor: categoryColorFor(p.category, dark) }]} />
+                        <View style={s.recentMain}>
+                          <Text numberOfLines={1} style={s.recentTitle}>{p.title}</Text>
+                          <Text style={s.recentSub}>{p.category} · {formatShortDate(p.updated_at || p.created_at)}</Text>
+                        </View>
+                        <View style={[s.recentBadge, p.status === 'published' ? s.recentBadgeLive : s.recentBadgeDraft]}>
+                          <Text style={[s.recentBadgeText, p.status === 'published' ? s.recentBadgeLiveText : s.recentBadgeDraftText]}>{p.status === 'published' ? 'SHARED' : 'DRAFT'}</Text>
+                        </View>
+                      </View>
+                    )) : (
+                      <Text style={s.recentEmpty}>No prompts yet — your first spark will appear here.</Text>
+                    )}
+                  </View>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           <FadeIn resetKey={section}>
             {section === 'workspace' ? (
               <CloudOnlyApp embedded />
@@ -876,6 +1055,105 @@ function FadeIn({ children, resetKey }: { children: ReactNode; resetKey: string 
     Animated.timing(opacity, { toValue: 1, duration: 350, useNativeDriver: false }).start();
   }, [opacity, resetKey]);
   return <Animated.View style={{ flex: 1, opacity }}>{children}</Animated.View>;
+}
+
+function SparkBars({ values, color, barHeight = 26 }: { values: number[]; color: string; barHeight?: number }) {
+  const s = useWebStyles();
+  const max = Math.max(1, ...values);
+  return (
+    <View style={s.sparkRow}>
+      {values.map((v, i) => (
+        <View
+          key={i}
+          style={[
+            s.sparkBar,
+            {
+              height: Math.max(3, (v / max) * barHeight),
+              backgroundColor: color,
+              opacity: v === 0 ? 0.22 : 0.5 + (values.length > 1 ? (i / (values.length - 1)) * 0.5 : 0),
+            },
+          ]}
+        />
+      ))}
+    </View>
+  );
+}
+
+function StatCard({ label, value, caption, icon, color, bars }: { label: string; value: number; caption: string; icon: string; color: string; bars: number[] }) {
+  const s = useWebStyles();
+  return (
+    <View style={s.statCard}>
+      <View style={s.statTop}>
+        <View style={[s.statIcon, { backgroundColor: `${color}1F`, borderColor: `${color}45` }]}>
+          <Text style={[s.statIconText, { color }]}>{icon}</Text>
+        </View>
+        <Text style={s.statDelta}>{caption}</Text>
+      </View>
+      <Text style={s.statValue}>{value}</Text>
+      <Text style={s.statLabel}>{label}</Text>
+      <SparkBars values={bars} color={color} />
+    </View>
+  );
+}
+
+function FloatChip({ icon, title, sub, color, style }: { icon: string; title: string; sub: string; color: string; style?: StyleProp<ViewStyle> }) {
+  const s = useWebStyles();
+  const y = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (prefersReducedMotion) return;
+    const anim = Animated.loop(Animated.sequence([
+      Animated.timing(y, { toValue: 1, duration: 3200, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+      Animated.timing(y, { toValue: 0, duration: 3200, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+    ]));
+    anim.start();
+    return () => anim.stop();
+  }, [y]);
+  const translateY = y.interpolate({ inputRange: [0, 1], outputRange: [-5, 5] });
+  return (
+    <Animated.View style={[s.floatChip, { transform: [{ translateY }] }, style]}>
+      <View style={[s.floatChipIcon, { borderColor: color }]}><Text style={[s.floatChipGlyph, { color }]}>{icon}</Text></View>
+      <View>
+        <Text style={s.floatChipTitle}>{title}</Text>
+        <Text style={s.floatChipSub}>{sub}</Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+function ShowcaseCard({ prompt, delay = 0 }: { prompt: DemoPrompt; delay?: number }) {
+  const { dark } = useTheme();
+  const s = useWebStyles();
+  const t = dark ? orynTheme : orynLightTheme;
+  const [saved, setSaved] = useState(prompt.favorite);
+  const color = categoryColorFor(prompt.category, dark);
+  return (
+    <Reveal delay={delay} style={{ flex: 1, minWidth: 258 }}>
+      <TiltCard style={s.showcaseCard} maxTilt={5}>
+        <View style={s.showcaseTop}>
+          <View style={[s.showcaseChip, { backgroundColor: `${color}1F`, borderColor: `${color}45` }]}>
+            <Text style={[s.showcaseChipText, { color }]}>{categoryGlyph(prompt.category)}  {prompt.category.toUpperCase()}</Text>
+          </View>
+          <Text style={s.showcaseStatus}>{prompt.status === 'published' ? '● SHARED' : '◇ DRAFT'}</Text>
+        </View>
+        <Text style={s.showcaseTitle}>{prompt.title}</Text>
+        <Text numberOfLines={3} style={s.showcaseBody}>{prompt.body}</Text>
+        <View style={s.showcaseTags}>
+          {prompt.tags.map((tag) => (
+            <View key={tag} style={s.showcaseTag}><Text style={s.showcaseTagText}>#{tag}</Text></View>
+          ))}
+        </View>
+        <View style={s.showcaseFooter}>
+          <View style={s.showcaseAuthor}>
+            <View style={[s.avatarDot, { backgroundColor: color }]}><Text style={s.avatarDotText}>O</Text></View>
+            <Text style={s.showcaseAuthorText}>@oryn.creator</Text>
+          </View>
+          <Pressable onPress={() => setSaved((v) => !v)} style={[s.showcaseSave, saved && s.showcaseSaveActive]}>
+            <Text style={[s.showcaseSaveText, saved && { color: t.coral }]}>{saved ? '♥ Saved' : '♡ Save'}</Text>
+          </Pressable>
+        </View>
+      </TiltCard>
+    </Reveal>
+  );
 }
 
 function FeatureCard({ number, icon, color, title, body, delay = 0 }: { number: string; icon: string; color: string; title: string; body: string; delay?: number }) {
@@ -1474,6 +1752,103 @@ function makeStyles(t: OrynPalette) {
   topTitle: { color: t.text, fontSize: 16, fontWeight: '900', marginTop: 4 },
   topbarRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   appContent: { flex: 1, minHeight: 0 },
+  dashStatsWrap: { paddingHorizontal: 24, paddingTop: 20 },
+  dashStatsWrapMobile: { paddingHorizontal: 16, paddingTop: 16 },
+  dashStatsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
+  statCard: { flexGrow: 1, flexBasis: 190, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 20, padding: 16, shadowColor: t.violet, shadowOpacity: 0.1, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 4 },
+  statTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  statIcon: { width: 34, height: 34, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  statIconText: { fontSize: 15, fontWeight: '800' },
+  statDelta: { color: t.dim, fontSize: 10, fontWeight: '700' },
+  statValue: { color: t.text, fontSize: 30, fontWeight: '900', letterSpacing: -0.5 },
+  statLabel: { color: t.muted, fontSize: 11, fontWeight: '700', marginTop: 2, marginBottom: 12 },
+  sparkRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 30 },
+  sparkBar: { flex: 1, borderRadius: 3, minWidth: 4 },
+  dashFinanceRow: { flexDirection: 'row', gap: 14, marginTop: 14 },
+  activityCard: { flex: 1.6, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 20, padding: 18 },
+  recentCard: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 20, padding: 18 },
+  cardHead: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 },
+  cardHeadTitle: { color: t.text, fontSize: 15, fontWeight: '800' },
+  cardHeadSub: { color: t.dim, fontSize: 10, fontWeight: '700', marginTop: 2 },
+  activityTotal: { alignItems: 'flex-end' },
+  activityTotalNum: { color: t.text, fontSize: 22, fontWeight: '900' },
+  chartRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 10, height: 130 },
+  chartCol: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', height: '100%' },
+  chartVal: { color: t.muted, fontSize: 10, fontWeight: '800', marginBottom: 5 },
+  chartBar: { width: '100%', maxWidth: 34, borderRadius: 8 },
+  chartDay: { color: t.dim, fontSize: 10, fontWeight: '800', marginTop: 7 },
+  recentRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderBottomWidth: 1, borderColor: t.line },
+  recentDot: { width: 9, height: 9, borderRadius: 5 },
+  recentMain: { flex: 1, minWidth: 0 },
+  recentTitle: { color: t.text, fontSize: 13, fontWeight: '700' },
+  recentSub: { color: t.dim, fontSize: 10, marginTop: 1 },
+  recentBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1 },
+  recentBadgeLive: { backgroundColor: t.greenTintBg, borderColor: t.greenTintBorder },
+  recentBadgeDraft: { backgroundColor: t.soft, borderColor: t.line },
+  recentBadgeText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.5 },
+  recentBadgeLiveText: { color: t.green },
+  recentBadgeDraftText: { color: t.muted },
+  recentEmpty: { color: t.dim, fontSize: 12, lineHeight: 18, paddingVertical: 10 },
+  sideBarTrack: { height: 6, borderRadius: 3, backgroundColor: t.soft, overflow: 'hidden', marginTop: 12 },
+  sideBarFill: { height: '100%', borderRadius: 3, backgroundColor: t.green },
+  sideStatsRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
+  sideStatNum: { color: t.text, fontSize: 16, fontWeight: '900' },
+  sideStatLabel: { color: t.dim, fontSize: 8, fontWeight: '800', letterSpacing: 0.6, marginTop: 1 },
+  floatChip: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: t.cardGlass, borderWidth: 1, borderColor: t.line, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12, shadowColor: t.violet, shadowOpacity: 0.22, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 8 },
+  floatChipIcon: { width: 32, height: 32, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  floatChipGlyph: { fontSize: 14, fontWeight: '900' },
+  floatChipTitle: { color: t.text, fontSize: 12, fontWeight: '800' },
+  floatChipSub: { color: t.dim, fontSize: 10, marginTop: 1 },
+  socialRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 22 },
+  avatarCluster: { flexDirection: 'row' },
+  avatarDot: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: t.bg },
+  avatarDotText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
+  starRow: { fontSize: 12, letterSpacing: 2 },
+  socialText: { color: t.muted, fontSize: 11, marginTop: 2 },
+  showcaseGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 34, width: '100%' },
+  showcaseGridMobile: { gap: 14 },
+  showcaseCard: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 22, padding: 20, shadowColor: t.violet, shadowOpacity: 0.12, shadowRadius: 22, shadowOffset: { width: 0, height: 10 }, elevation: 5 },
+  showcaseTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  showcaseChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  showcaseChipText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.6 },
+  showcaseStatus: { color: t.dim, fontSize: 9, fontWeight: '800', letterSpacing: 0.6 },
+  showcaseTitle: { color: t.text, fontSize: 17, fontWeight: '800', lineHeight: 23 },
+  showcaseBody: { color: t.muted, fontSize: 13, lineHeight: 19, marginTop: 8 },
+  showcaseTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 14 },
+  showcaseTag: { backgroundColor: t.soft, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },
+  showcaseTagText: { color: t.muted, fontSize: 10, fontWeight: '700' },
+  showcaseFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, paddingTop: 14, borderTopWidth: 1, borderColor: t.line },
+  showcaseAuthor: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  showcaseAuthorText: { color: t.muted, fontSize: 11, fontWeight: '700' },
+  showcaseSave: { borderWidth: 1, borderColor: t.line, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  showcaseSaveActive: { borderColor: t.coralTintBorder, backgroundColor: t.coralTintBg },
+  showcaseSaveText: { color: t.muted, fontSize: 11, fontWeight: '800' },
+  aiBand: { flexDirection: 'row', gap: 36, alignItems: 'center', backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 28, padding: 34, overflow: 'hidden', shadowColor: t.violet, shadowOpacity: 0.16, shadowRadius: 30, shadowOffset: { width: 0, height: 14 }, elevation: 6 },
+  aiBandMobile: { flexDirection: 'column', padding: 24, gap: 26 },
+  aiBandCopy: { flex: 1, minWidth: 260 },
+  aiBandTitle: { color: t.text, fontSize: 32, fontWeight: '900', letterSpacing: -0.5, lineHeight: 38, marginTop: 10 },
+  aiBandTitleMobile: { fontSize: 26, lineHeight: 32 },
+  aiBandBody: { color: t.muted, fontSize: 14, lineHeight: 21, marginVertical: 16 },
+  aiMock: { flex: 1, minWidth: 260, width: '100%', backgroundColor: t.raised, borderWidth: 1, borderColor: t.line, borderRadius: 22, padding: 18 },
+  aiInputPill: { flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 11 },
+  aiInputSpark: { color: t.violet2, fontSize: 13 },
+  aiInputText: { color: t.text, fontSize: 13, fontWeight: '600', flex: 1 },
+  aiArrow: { color: t.dim, fontSize: 16, textAlign: 'center', marginVertical: 8 },
+  aiDirs: { flexDirection: 'row', gap: 10 },
+  aiDirsMobile: { flexDirection: 'column' },
+  aiDirCard: { flex: 1, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 16, padding: 12 },
+  aiDirGlyph: { fontSize: 16 },
+  aiDirTitle: { color: t.text, fontSize: 12, fontWeight: '800', marginTop: 6 },
+  aiDirSub: { color: t.dim, fontSize: 9, fontWeight: '800', letterSpacing: 0.6, marginTop: 2 },
+  authFloatStack: { marginTop: 36, position: 'relative', height: 176 },
+  authMiniCard: { backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 20, padding: 16, shadowColor: t.violet, shadowOpacity: 0.18, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 6 },
+  authMiniCardA: { position: 'absolute', top: 0, left: 0, width: '68%', transform: [{ rotate: '-2deg' }] },
+  authMiniCardB: { position: 'absolute', bottom: 0, right: 0, width: '58%', transform: [{ rotate: '1.5deg' }] },
+  authMiniTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
+  authMiniHeart: { color: t.coral, fontSize: 14 },
+  authMiniTitle: { color: t.text, fontSize: 15, fontWeight: '800' },
+  authMiniBody: { color: t.muted, fontSize: 12, lineHeight: 17, marginTop: 6 },
+  authMiniKicker: { color: t.dim, fontSize: 9, fontWeight: '900', letterSpacing: 0.8, marginBottom: 10 },
   mobileTop: { height: 60, backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.line, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   menuButton: { padding: 8 },
   menuGlyph: { fontSize: 20, color: t.text },

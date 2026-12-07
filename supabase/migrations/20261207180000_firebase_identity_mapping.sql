@@ -81,9 +81,10 @@ as $$
 $$;
 
 revoke all on function public.get_or_create_app_user_id() from public, anon;
-revoke all on function public.current_app_user_id() from public, anon;
+revoke all on function public.current_app_user_id() from public;
+revoke all on function public.get_or_create_app_user_id() from public, anon;
 grant execute on function public.get_or_create_app_user_id() to authenticated;
-grant execute on function public.current_app_user_id() to authenticated;
+grant execute on function public.current_app_user_id() to anon, authenticated;
 
 -- Rewrite existing RLS policies without changing their access logic. The helper
 -- returns the legacy UUID identity associated with the signed-in Firebase UID.

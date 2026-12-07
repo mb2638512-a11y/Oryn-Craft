@@ -2,6 +2,10 @@
 
 ORYN Craft is a cloud-first prompt and creator workspace for Web and Android. Both clients use one Firebase identity and the same Supabase data backend.
 
+## Repository layout
+
+The monorepo is organized by platform under `apps/`, with shared services under `src/`. See [Repository structure](docs/REPOSITORY_STRUCTURE.md) before adding new screens or integrations.
+
 ## Authentication and backend
 
 - **Firebase Authentication is the only sign-in provider** for Web and Android: Google Sign-In, email/password, email verification, password reset and Firebase sessions.

@@ -15,10 +15,10 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut as firebaseSignOut,
+  updateProfile,
   type Auth,
   type User,
 } from 'firebase/auth';
-import { getSupabase } from './client';
 
 const firebaseConfig = {
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
@@ -65,7 +65,7 @@ export async function signInWithGooglePopup() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   const result = await signInWithPopup(getFirebaseAuth(), provider);
-  return { firebaseUser: result.user };
+  return result.user;
 }
 
 /** Android Google ID tokens are verified only by Firebase Auth. */
@@ -80,10 +80,11 @@ export async function signInWithFirebasePassword(email: string, password: string
   return { firebaseUser: result.user };
 }
 
-export async function signUpWithFirebasePassword(email: string, password: string) {
+export async function signUpWithFirebasePassword(email: string, password: string, displayName = '') {
   const result = await createUserWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
+  if (displayName.trim()) await updateProfile(result.user, { displayName: displayName.trim() });
   await sendEmailVerification(result.user);
-  return { firebaseUser: result.user };
+  return result.user;
 }
 
 export async function sendFirebasePasswordReset(email: string) {
@@ -91,14 +92,5 @@ export async function sendFirebasePasswordReset(email: string) {
 }
 
 export async function signOutFromBothAuthProviders() {
-  const results = await Promise.allSettled([
-    getSupabase().auth.signOut(),
-    Promise.resolve().then(() => {
-      if (firebaseConfig.apiKey && firebaseConfig.appId && firebaseConfig.authDomain) {
-        return firebaseSignOut(getFirebaseAuth());
-      }
-    }),
-  ]);
-  const failed = results.find(result => result.status === 'rejected');
-  if (failed && failed.status === 'rejected') throw failed.reason;
+  if (firebaseConfig.apiKey && firebaseConfig.appId && firebaseConfig.authDomain) await firebaseSignOut(getFirebaseAuth());
 }

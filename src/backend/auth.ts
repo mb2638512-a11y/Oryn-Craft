@@ -1,51 +1,25 @@
+import { getFirebaseAuth, signInWithFirebasePassword, signUpWithFirebasePassword } from './firebaseAuth';
 import { getSupabase } from './client';
-
 export async function ensureOwnProfile() {
-  const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return;
-  const { error } = await supabase.from('profiles').upsert({
-    id: user.id,
-    display_name: (user.user_metadata?.display_name as string) || user.email?.split('@')[0] || 'Creator',
-  }, { onConflict: 'id', ignoreDuplicates: true });
+  if (!getFirebaseAuth().currentUser) return null;
+  const { data, error } = await getSupabase().rpc('get_or_create_app_user_id');
   if (error) throw error;
+  return String(data);
 }
-
 export async function signUpWithEmail(email: string, password: string, displayName = '') {
-  const supabase = getSupabase();
-  const { data, error } = await supabase.auth.signUp({
-    email: email.trim().toLowerCase(),
-    password,
-    options: { data: { display_name: displayName.trim() }, emailRedirectTo: 'oryn-craft://auth/callback' },
-  });
-  if (error) throw error;
-
-  if (data.session) await ensureOwnProfile();
-  return data;
+  const user = await signUpWithFirebasePassword(email.trim().toLowerCase(), password, displayName);
+  const profileId = await ensureOwnProfile();
+  return { user, session: profileId ? { user: { id: profileId, email: user.email } } : null };
 }
-
 export async function signInWithEmail(email: string, password: string) {
-  const { data, error } = await getSupabase().auth.signInWithPassword({
-    email: email.trim().toLowerCase(),
-    password,
-  });
-  if (error) throw error;
-  await ensureOwnProfile();
-  return data;
+  const user = await signInWithFirebasePassword(email.trim().toLowerCase(), password);
+  const profileId = await ensureOwnProfile();
+  return { user, session: { user: { id: profileId, email: user.email } } };
 }
-
-export async function signOut() {
-  const { error } = await getSupabase().auth.signOut();
-  if (error) throw error;
-}
-
+export async function signOut() { if (getFirebaseAuth().currentUser) await getFirebaseAuth().signOut(); }
 export async function getCurrentSession() {
-  const { data, error } = await getSupabase().auth.getSession();
-  if (error) throw error;
-  if (data.session) await ensureOwnProfile();
-  return data.session;
-}
-
-export function subscribeToAuthChanges(callback: Parameters<ReturnType<typeof getSupabase>['auth']['onAuthStateChange']>[0]) {
-  return getSupabase().auth.onAuthStateChange(callback);
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return null;
+  const profileId = await ensureOwnProfile();
+  return { user: { id: profileId, email: user.email, user_metadata: { display_name: user.displayName, avatar_url: user.photoURL } } };
 }

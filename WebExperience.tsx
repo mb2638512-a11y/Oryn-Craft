@@ -4,6 +4,8 @@ import { getCurrentSession } from './src/backend/auth';
 import GoogleSignInButton from './src/backend/GoogleSignInButton';
 import {
   sendFirebasePasswordReset,
+  resendFirebaseVerificationEmail,
+  refreshFirebaseEmailVerification,
   signInWithFirebasePassword,
   signOutFromBothAuthProviders,
   signUpWithFirebasePassword,
@@ -62,6 +64,26 @@ export default function WebExperience() {
     finally { setAuthBusy(false); }
   }
 
+  async function confirmEmailVerification() {
+    setAuthBusy(true); setNotice('');
+    try {
+      const verified = await refreshFirebaseEmailVerification();
+      if (!verified) { setNotice('Email is not verified yet. Open the link in your inbox, then try again.'); return; }
+      setSession(await getCurrentSession());
+      setNotice('Email verified. Your ORYN Craft cloud account is ready.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Account setup is incomplete.'); }
+    finally { setAuthBusy(false); }
+  }
+
+  async function resendVerificationEmail() {
+    setAuthBusy(true); setNotice('');
+    try {
+      const sent = await resendFirebaseVerificationEmail();
+      setNotice(sent ? 'Verification email sent. Check your inbox and spam folder.' : 'Your email is already verified. Tap “I have verified my email”.');
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Could not resend verification email.'); }
+    finally { setAuthBusy(false); }
+  }
+
   async function resetEmailPassword() {
     if (!email.trim()) { setNotice('Enter your email address first.'); return; }
     setAuthBusy(true); setNotice('');
@@ -111,7 +133,7 @@ export default function WebExperience() {
           <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor="#8F879C" style={s.emailInput}/>
           {authMode==='signup'?<><Text style={s.fieldLabel}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" placeholder="Repeat your password" placeholderTextColor="#8F879C" style={s.emailInput}/></>:null}
           <Pressable disabled={authBusy} onPress={submitEmailAuth} style={[s.primaryButton,s.fullButton,authBusy&&s.disabled]}><Text style={s.primaryText}>{authBusy?'Please wait…':authMode==='signup'?'Create account  →':'Sign in  →'}</Text></Pressable>
-          {authMode==='signin'?<Pressable disabled={authBusy} onPress={resetEmailPassword}><Text style={s.backLink}>Forgot password?</Text></Pressable>:null}
+          {authMode==='signin'?<Pressable disabled={authBusy} onPress={resetEmailPassword}><Text style={s.backLink}>Forgot password?</Text></Pressable>:null}{authMode==='signup'?<Pressable disabled={authBusy} onPress={resendVerificationEmail}><Text style={s.backLink}>Resend verification email</Text></Pressable>:null}<Pressable disabled={authBusy} onPress={confirmEmailVerification}><Text style={s.backLink}>I have verified my email</Text></Pressable>
           
           {notice ? <Text style={s.notice}>{notice}</Text> : null}
           <Pressable onPress={() => {setAuthPage(false);setNotice('')}}><Text style={s.backLink}>← Back to home</Text></Pressable>

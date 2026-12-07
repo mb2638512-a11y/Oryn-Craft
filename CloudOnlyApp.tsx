@@ -71,16 +71,16 @@ export default function CloudOnlyApp() {
       } catch (error) { Alert.alert('Sign-in link error',error instanceof Error?error.message:String(error)); }
     };
     void supabase.auth.getSession().then(({data}) => {
-      if(active) setSession(current => data.session || (current?.provider === 'firebase' ? current : null));
+      if(active) setSession((current: any) => data.session || (current?.provider === 'firebase' ? current : null));
     });
     const unsubscribeFirebase = subscribeToFirebaseAuth(user => {
       if (user) setSession({ user: { id: user.uid, email: user.email }, provider: 'firebase' });
-      else setSession(current => current?.provider === 'firebase' ? null : current);
+      else setSession((current: any) => current?.provider === 'firebase' ? null : current);
     });
     void Linking.getInitialURL().then(handleUrl);
     const linkSubscription = Linking.addEventListener('url',event => { void handleUrl(event.url); });
     const {data:{subscription}} = supabase.auth.onAuthStateChange((event,next) => {
-      setSession(current => next || (current?.provider === 'firebase' ? current : null));
+      setSession((current: any) => next || (current?.provider === 'firebase' ? current : null));
       if(event==='PASSWORD_RECOVERY') setPasswordRecovery(true);
     });
     return () => { active = false; unsubscribeFirebase(); linkSubscription.remove(); subscription.unsubscribe(); };

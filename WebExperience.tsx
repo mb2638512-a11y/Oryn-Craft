@@ -39,16 +39,16 @@ export default function WebExperience() {
   useEffect(() => {
     const supabase = getSupabase();
     supabase.auth.getSession().then(({ data }) => {
-      setSession(current => data.session || (current?.provider === 'firebase' ? current : null));
+      setSession((current: any) => data.session || (current?.provider === 'firebase' ? current : null));
       setChecking(false);
     }).catch(() => setChecking(false));
     const unsubscribeFirebase = subscribeToFirebaseAuth(user => {
       if (user) setSession({ user: { id: user.uid, email: user.email }, provider: 'firebase' });
-      else setSession(current => current?.provider === 'firebase' ? null : current);
+      else setSession((current: any) => current?.provider === 'firebase' ? null : current);
       setChecking(false);
     });
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
-      setSession(current => next || (current?.provider === 'firebase' ? current : null));
+      setSession((current: any) => next || (current?.provider === 'firebase' ? current : null));
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true);
     });
     return () => { unsubscribeFirebase(); data.subscription.unsubscribe(); };

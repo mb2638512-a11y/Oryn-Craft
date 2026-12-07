@@ -15,6 +15,22 @@ type Props = {
   textStyle?: StyleProp<TextStyle>;
 };
 
+function friendlyGoogleError(error: unknown): Error {
+  const code = typeof error === 'object' && error && 'code' in error ? String((error as {code: unknown}).code) : '';
+  const message = error instanceof Error ? error.message : String(error);
+  const known: Record<string, string> = {
+    'auth/unauthorized-domain': 'Google sign-in is blocked for this website domain. Add oryn-craft.pages.dev to Firebase Authentication → Settings → Authorized domains.',
+    'auth/operation-not-allowed': 'Google sign-in is disabled in Firebase. Enable the Google provider in Authentication → Sign-in method.',
+    'auth/popup-blocked': 'Your browser blocked the Google sign-in popup. Allow popups for this site and try again.',
+    'auth/popup-closed-by-user': 'The Google sign-in window was closed before sign-in finished.',
+    'auth/cancelled-popup-request': 'Another Google sign-in window is already open. Close it and try again.',
+    'auth/network-request-failed': 'Network connection failed during Google sign-in. Check your internet and retry.',
+    'auth/account-exists-with-different-credential': 'An account already exists with this email using another sign-in method. Sign in with that method first.',
+    'auth/invalid-api-key': 'Firebase Web API key is invalid. Check the public Firebase Web app configuration.',
+  };
+  return new Error(known[code] || `Google sign-in failed${code ? ` (${code})` : ''}: ${message}`);
+}
+
 export default function GoogleSignInButton(props: Props) {
   const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
   // Expo AuthSession throws during hook initialization when the platform's
@@ -64,7 +80,7 @@ function ConfiguredGoogleSignInButton({
     handled.current = true;
     setBusy(true);
     void signInWithGoogleIdToken(idToken).catch(error => {
-      onError?.(error instanceof Error ? error : new Error(String(error)));
+      onError?.(friendlyGoogleError(error));
     }).finally(() => setBusy(false));
   }, [response, onError]);
 

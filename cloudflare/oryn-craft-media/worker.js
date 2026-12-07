@@ -1,4 +1,5 @@
 const allowedFolders = new Set(['avatars', 'covers', 'creator-posts', 'studio-attachments']);
+const FIREBASE_API_KEY = 'AIzaSyBPq_LdJXOulSTe6GftTnGM44URVBwzbOs';
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
@@ -16,12 +17,37 @@ function json(data, status = 200) {
 async function authenticate(request, env) {
   const authorization = request.headers.get('Authorization') || '';
   if (!authorization.startsWith('Bearer ')) return null;
-  const response = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/user', {
-    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: authorization },
+  const token = authorization.slice(7);
+
+  // Firebase ID tokens are verified by Firebase for this exact project.
+  const firebaseResponse = await fetch(
+    'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_API_KEY,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: token }),
+    },
+  );
+  if (!firebaseResponse.ok) return null;
+  const firebaseResult = await firebaseResponse.json();
+  const firebaseUser = firebaseResult?.users?.[0];
+  // Media endpoints follow the same Firebase-only, verified-email policy as the app.
+  if (!firebaseUser?.localId || firebaseUser.emailVerified !== true || firebaseUser.disabled === true) return null;
+
+  // Resolve the preserved internal UUID used by existing Cloudinary/Blomp paths.
+  const mappingResponse = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/rpc/get_or_create_app_user_id', {
+    method: 'POST',
+    headers: {
+      apikey: env.SUPABASE_ANON_KEY,
+      Authorization: authorization,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
   });
-  if (!response.ok) return null;
-  const user = await response.json();
-  return user.id ? user : null;
+  if (!mappingResponse.ok) return null;
+  const profileId = await mappingResponse.json();
+  if (typeof profileId !== 'string' || !profileId) return null;
+  return { id: profileId, firebase_uid: firebaseUser.localId, email: firebaseUser.email || null };
 }
 
 async function signCloudinary(params, secret) {

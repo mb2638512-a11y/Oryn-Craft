@@ -8,3 +8,5 @@ bundles/
 .env
 .env.*
 !.env.example
+
+dist-web/

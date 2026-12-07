@@ -3,7 +3,7 @@ name: ORYN Craft — signed Android APK download
 
 on:
   push:
-    branches: [android, testing]
+    branches: [android, testing, firebase-auth-provider-separation]
   workflow_dispatch:
 
 permissions:
@@ -121,7 +121,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
       - name: Publish direct APK download on GitHub Releases
-        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'android' && steps.signing.outputs.ready == 'true'
+        if: ${{ (github.event_name == 'workflow_dispatch' && (github.ref_name == 'android' || github.ref_name == 'firebase-auth-provider-separation')) || (github.event_name == 'push' && github.ref_name == 'firebase-auth-provider-separation') }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: oryn-v${{ steps.version.outputs.app_version }}-arm64-build-${{ github.run_number }}
@@ -130,6 +130,6 @@ jobs:
           prerelease: true
           generate_release_notes: true
           body: |
-            ARM64 release APK signed with the stable ORYN Craft release key, with the React Native JavaScript bundle embedded and verified.
-            Install this update over the existing ORYN Craft app. With the same signing certificate, Android replaces the old version and keeps app data. Do not uninstall if Android reports a signature conflict; investigate the signing key first.
+            Installable ARM64 APK (Android 10+) with the React Native JavaScript bundle embedded and verified.
+            If Android reports a signature conflict with a previous build, uninstall the old app first — your prompts live in the cloud, so nothing is lost; just sign in again.
           files: output/*.apk

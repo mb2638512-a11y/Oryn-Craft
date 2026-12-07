@@ -39,7 +39,8 @@ Supabase Auth is not used by ORYN Craft clients. Supabase's Data API still uses 
 4. Deploy the `firebase-set-role` Edge Function from `supabase/functions/firebase-set-role/index.ts` (it is deployed to the connected project). It verifies the Firebase ID token itself, so Supabase JWT verification is disabled only for this endpoint.
 5. In Supabase Dashboard → Edge Functions → Secrets, add `FIREBASE_SERVICE_ACCOUNT_JSON` with a newly generated Firebase Admin service-account JSON. Do not reuse a service-account key that has ever been pasted into chat or committed to a repository. Never put this key in Expo variables or GitHub.
 6. Apply migration `20261207180000_firebase_identity_mapping.sql` only after the Third-Party Auth integration and Edge Function secret are configured. It preserves UUID records and rewrites existing RLS policies to resolve Firebase UIDs through the private mapping.
-7. Configure Firebase authorized domains and the Google OAuth clients. Android OAuth needs the SHA-1 for the exact EAS signing keystore.
+7. Update the Cloudflare Worker `oryn-craft-media` from `cloudflare/oryn-craft-media/worker.js` after the Supabase mapping migration is applied. It verifies Firebase ID tokens and resolves the mapped profile UUID so existing Blomp/Cloudinary object paths remain valid.
+8. Configure Firebase authorized domains and the Google OAuth clients. Android OAuth needs the SHA-1 for the exact EAS signing keystore.
 
 ## Environment variables
 
@@ -79,4 +80,4 @@ Android Google OAuth requires the correct signing SHA-1 and must be tested in a 
 
 ## Important
 
-Code changes do not automatically enable Firebase providers, configure Supabase Third-Party Auth or add environment variables. Live sign-in remains pending until those dashboard settings and client configuration values are completed.
+Code changes do not automatically enable Firebase providers, configure Supabase Third-Party Auth, add the Firebase Admin secret or add the Android signing SHA-1. The identity mapping migration and Cloudflare media Worker update are intentionally not applied to production until the dashboard prerequisites are ready.

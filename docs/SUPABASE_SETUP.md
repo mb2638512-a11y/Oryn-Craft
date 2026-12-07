@@ -18,7 +18,7 @@ The initial social schema includes profiles, creator posts, follows, likes, comm
 
 Firebase Authentication is the only identity provider. Configure Firebase as a Third-Party Auth provider in Supabase with project ID `adnantahirorg`. The `firebase-set-role` Edge Function assigns the `role: authenticated` custom claim using a server-side Firebase Admin service account. Store its newly generated JSON only as the Supabase Edge Function secret `FIREBASE_SERVICE_ACCOUNT_JSON`.
 
-The migration `20261207180000_firebase_identity_mapping.sql` preserves existing UUID profile IDs and creator data by mapping Firebase UIDs to internal profile UUIDs. Apply it only after Third-Party Auth and the Edge Function secret are configured. Never enable Supabase email, Google, phone or OTP sign-in in the app.
+The migration `20261207180000_firebase_identity_mapping.sql` preserves existing UUID profile IDs and creator data by mapping Firebase UIDs to internal profile UUIDs. Apply it only after Third-Party Auth and the Edge Function secret are configured. Then update the existing `oryn-craft-media` Worker from `cloudflare/oryn-craft-media/worker.js` so it verifies Firebase tokens and resolves the legacy UUID profile ID before authorizing Blomp/Cloudinary paths. Never enable Supabase email, Google, phone or OTP sign-in in the app.
 
 ## Media
 

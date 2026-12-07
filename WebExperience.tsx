@@ -111,7 +111,7 @@ export default function WebExperience() {
       <View style={s.publicHeader}>
         <Pressable style={s.brand} onPress={() => setAuthPage(false)}><View style={s.logoMark}><SvgXml xml={brandLogo} width={38} height={38}/></View><View><Text style={s.brandName}>ORYN CRAFT</Text><Text style={s.brandSub}>YOUR CREATIVE CLOUD</Text></View></Pressable>
         <View style={s.headerActions}>
-          {!mobile ? <Text style={s.headerNote}>One library. Every device.</Text> : null}
+          {!mobile ? <Text style={s.headerNote}>One creative home. Every device.</Text> : null}
           {!mobile ? <Pressable style={s.outlineButton} onPress={() => setAuthPage(true)}><Text style={s.outlineText}>Sign in</Text></Pressable> : null}
           <ThemeToggle compact/><Pressable style={s.primaryButton} onPress={() => setAuthPage(true)}><Text style={s.primaryText}>Get started</Text></Pressable>
         </View>
@@ -119,7 +119,7 @@ export default function WebExperience() {
       {authPage ? <ScrollView contentContainerStyle={s.authPage}>
         <View style={s.authVisual}>
           <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>A PRIVATE SPACE FOR YOUR CREATIVE WORK</Text></View>
-          <Text style={s.authTitle}>Your creative work,{"\n"}always within reach.</Text>
+          <Text style={s.authTitle}>Your ideas, organised.{"\n"}always close.</Text>
           <Text style={s.authCopy}>Keep prompts, images, videos and collections together. Start with a private draft, then publish only what you want to share.</Text>
           <View style={s.authPoints}><Text style={s.point}>✦  Private cloud drafts</Text><Text style={s.point}>✦  One account across devices</Text><Text style={s.point}>✦  Publish when you are ready</Text></View>
         </View>
@@ -149,7 +149,7 @@ export default function WebExperience() {
         <View style={[s.hero,{flexDirection:mobile?'column':'row'}]}>
           <View style={s.heroCopy}>
             <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>A CALMER HOME FOR YOUR CREATIVE PROCESS</Text></View>
-            <Text style={[s.heroTitle,{fontSize:mobile?43:58}]}>Make space for{"\n"}your <Text style={s.heroAccent}>best ideas.</Text></Text>
+            <Text style={[s.heroTitle,{fontSize:mobile?43:58}]}>Keep every good idea{"\n"}in one <Text style={s.heroAccent}>creative home.</Text></Text>
             <Text style={s.heroDescription}>Save prompts with images and video attachments, organise them into collections, and find them again when you need them. Your library follows you across web and Android.</Text>
             <View style={s.heroActions}><Pressable onPress={() => setAuthPage(true)} style={s.primaryButton}><Text style={s.primaryText}>Build your free library  →</Text></Pressable><Text style={s.heroMeta}>Private drafts · Publish when you choose</Text></View>
             <View style={s.trustRow}><Text style={s.trustItem}>◈  Cloud synced</Text><Text style={s.trustItem}>⌘  Creator-first</Text><Text style={s.trustItem}>◎  Made for focus</Text></View>

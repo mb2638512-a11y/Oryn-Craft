@@ -19,15 +19,6 @@ async function authenticate(request, env) {
   if (!authorization.startsWith('Bearer ')) return null;
   const token = authorization.slice(7);
 
-  // Backward-compatible fallback for any legacy Supabase session during rollout.
-  const legacyResponse = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/auth/v1/user', {
-    headers: { apikey: env.SUPABASE_ANON_KEY, Authorization: authorization },
-  });
-  if (legacyResponse.ok) {
-    const legacyUser = await legacyResponse.json();
-    if (legacyUser.id) return legacyUser;
-  }
-
   // Firebase ID tokens are verified by Firebase for this exact project.
   const firebaseResponse = await fetch(
     'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + FIREBASE_API_KEY,
@@ -40,7 +31,8 @@ async function authenticate(request, env) {
   if (!firebaseResponse.ok) return null;
   const firebaseResult = await firebaseResponse.json();
   const firebaseUser = firebaseResult?.users?.[0];
-  if (!firebaseUser?.localId) return null;
+  // Media endpoints follow the same Firebase-only, verified-email policy as the app.
+  if (!firebaseUser?.localId || firebaseUser.emailVerified !== true || firebaseUser.disabled === true) return null;
 
   // Resolve the preserved internal UUID used by existing Cloudinary/Blomp paths.
   const mappingResponse = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/rpc/get_or_create_app_user_id', {

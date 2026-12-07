@@ -59,43 +59,6 @@ jobs:
             exit 0
           fi
           npx --yes wrangler@4 pages deploy dist-web --project-name=oryn-craft --branch=firebase-auth-provider-separation
-      - name: Stage hashed static assets in temporary Cloudflare relay
-        env:
-          RELAY_URL: https://oryn-craft-pages-relay-9f31b7.oryncraft.workers.dev
-        run: |
-          set -euo pipefail
-          npm install --no-save --no-package-lock hash-wasm
-          node <<'NODE'
-          const fs = require('node:fs');
-          const path = require('node:path');
-          const { execFileSync, spawnSync } = require('node:child_process');
-          const { createBLAKE3 } = require('hash-wasm');
-          const root = 'dist-web';
-          const relay = process.env.RELAY_URL;
-          function walk(dir) {
-            return fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
-              const full = path.join(dir, entry.name);
-              return entry.isDirectory() ? walk(full) : [full];
-            });
-          }
-          (async () => {
-            const hasher = await createBLAKE3();
-            for (const file of walk(root)) {
-              const relative = path.relative(root, file).split(path.sep).join('/');
-              const bytes = fs.readFileSync(file);
-              const base64 = bytes.toString('base64');
-              const extension = path.extname(file).slice(1);
-              const hash = hasher.init().update(base64).update(extension).digest('hex').slice(0, 32);
-              const contentType = execFileSync('file', ['--brief', '--mime-type', file], { encoding: 'utf8' }).trim();
-              const url = relay + '/upload?path=' + encodeURIComponent(relative);
-              const result = spawnSync('curl', ['--fail', '--silent', '--show-error', '--retry', '3',
-                '-X', 'PUT', url, '-H', 'Content-Type: ' + contentType,
-                '-H', 'X-Content-Hash: ' + hash, '--data-binary', '@' + file], { stdio: 'inherit' });
-              if (result.status !== 0) throw new Error('Cloudflare relay upload failed for ' + relative);
-              console.log('Staged', relative, hash, bytes.length);
-            }
-          })().catch(error => { console.error(error); process.exit(1); });
-          NODE
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:

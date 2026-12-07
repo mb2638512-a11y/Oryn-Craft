@@ -28,6 +28,12 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.1.12297006'
+      - name: Install SVG renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+      - name: Render launcher icon
+        run: rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Configure Android 10+ compatibility

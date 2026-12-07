@@ -49,10 +49,11 @@ the single source of truth and live in code at `src/theme.ts`
   one workspace UI — no light-theme web wrapper around a dark app.
 - **Creator/community** (`AccountHub` dark palette) maps to the same
   tokens.
-- The older `android` branch defines a similar but separate palette
-  (`#0D0B14` / `#191522` / `#B99BFF`). When that branch is next synced
-  to main, its palette should be replaced with `orynTheme` from
-  `src/theme.ts` — do not add new per-platform hex values.
+- The production branch (`firebase-auth-provider-separation`, deployed
+  to Cloudflare Pages) now uses the same tokens: its dashboard dark
+  palette and creator dark palette map to `orynTheme`, while its
+  light-mode toggle (Android) is preserved. Do not add new
+  per-platform hex values.
 
 Web-specific behaviour: the public landing page contains a live
 interactive demo workspace (search, filters, create, favourite,

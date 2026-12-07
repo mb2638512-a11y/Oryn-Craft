@@ -130,7 +130,7 @@ export default function WebExperience() {
           <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={s.cardKicker}>WELCOME TO ORYN</Text><ThemeToggle compact/></View>
           <Text style={s.cardTitle}>{authMode === 'signup' ? 'Create your account' : 'Sign in to your space'}</Text>
           <Text style={s.cardCopy}>Sign in once to reach your creative library on web and Android. Your private drafts stay yours until you choose to publish.</Text>
-          <GoogleSignInButton onError={error => setNotice(error.message)} style={s.fullButton}/>
+          <GoogleSignInButton variant={dark?"dark":"light"} onError={error => setNotice(error.message)} style={s.fullButton}/>
           <Text style={[s.fieldLabel,{textAlign:'center'}]}>OR USE EMAIL & PASSWORD</Text>
           <View style={{flexDirection:'row',gap:8,marginBottom:10}}>
             <Pressable onPress={()=>{setAuthMode('signin');setNotice('')}} style={[s.authModeButton,authMode==='signin'&&s.authModeButtonActive]}><Text style={[s.authModeText,authMode==='signin'&&s.authModeTextActive]}>Sign In</Text></Pressable>

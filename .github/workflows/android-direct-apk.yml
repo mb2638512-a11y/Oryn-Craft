@@ -3,7 +3,7 @@ name: ORYN Craft — signed Android APK download
 
 on:
   push:
-    branches: [android, testing]
+    branches: [android, testing, firebase-auth-provider-separation]
   workflow_dispatch:
 
 permissions:

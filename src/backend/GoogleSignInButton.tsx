@@ -15,11 +15,40 @@ type Props = {
   textStyle?: StyleProp<TextStyle>;
 };
 
-export default function GoogleSignInButton({ onError, label = 'Continue with Google', variant = 'light', style, textStyle }: Props) {
+export default function GoogleSignInButton(props: Props) {
+  const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
+  // Expo AuthSession throws during hook initialization when the platform's
+  // OAuth client ID is missing. Keep Android app startup safe until the
+  // Firebase project's Android OAuth client and signing fingerprints exist.
+  if (Platform.OS !== 'web' && !androidClientId) {
+    const dark = props.variant === 'dark';
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Google sign-in is not configured"
+        disabled
+        style={[styles.button, dark ? styles.dark : styles.light, styles.disabled, props.style]}
+      >
+        <Text style={[styles.googleMark, dark && styles.googleMarkDark]}>G</Text>
+        <Text style={[styles.text, dark && styles.textDark, props.textStyle]}>Google sign-in not configured</Text>
+      </Pressable>
+    );
+  }
+  return <ConfiguredGoogleSignInButton {...props} androidClientId={androidClientId} />;
+}
+
+function ConfiguredGoogleSignInButton({
+  onError,
+  label = 'Continue with Google',
+  variant = 'light',
+  style,
+  textStyle,
+  androidClientId,
+}: Props & { androidClientId?: string }) {
   const [busy, setBusy] = useState(false);
   const handled = useRef(false);
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+    androidClientId,
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1098279396877-l9n51s7q0imb9a9pndh0e0p4085c81to.apps.googleusercontent.com',
     scopes: ['openid', 'profile', 'email'],
   }, { native: 'oryn-craft:/oauthredirect' });

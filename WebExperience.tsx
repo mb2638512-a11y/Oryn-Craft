@@ -23,7 +23,10 @@ import {
 } from './src/backend/firebaseAuth';
 import CloudOnlyApp from './CloudOnlyApp';
 import AccountHub from './src/backend/AccountHub';
-import { brand, categoryColor, orynTheme as theme, promptCategories } from './src/theme';
+import { brand, categoryColorFor, orynLightTheme, orynTheme, promptCategories } from './src/theme';
+import type { OrynPalette } from './src/theme';
+import { useTheme } from './src/theme/ThemeContext';
+import ThemeToggle from './src/theme/ThemeToggle';
 
 const brandLogo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="n" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#080B16"/><stop offset="1" stop-color="#17152F"/></linearGradient><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#F1E8FF"/><stop offset=".45" stop-color="#B9A5FF"/><stop offset="1" stop-color="#62D2E8"/></linearGradient></defs><rect x="12" y="12" width="488" height="488" rx="132" fill="url(#n)"/><rect x="13" y="13" width="486" height="486" rx="131" fill="none" stroke="#8172C9" stroke-opacity=".7" stroke-width="3"/><path d="M256 112c-80 0-144 64-144 144s64 144 144 144M256 112c-80 0 144 64 144 144 0 38-15 73-39 99" fill="none" stroke="url(#g)" stroke-width="31" stroke-linecap="round"/><path d="m215 211 73 45-73 45m73-45h65" fill="none" stroke="url(#g)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path d="m359 101 8 24 24 8-24 8-8 24-8-24-24-8 24-8z" fill="#F4EFFF"/></svg>`;
 
@@ -111,8 +114,13 @@ const initialDemoPrompts: DemoPrompt[] = [
 
 export default function WebExperience() {
   const { width } = useWindowDimensions();
+  const { dark } = useTheme();
+  const s = useWebStyles();
+  const t = dark ? orynTheme : orynLightTheme;
   const mobile = width < 760;
   const compact = width >= 760 && width < 1120;
+  const stacked = width < 1024;
+  const small = width < 480;
   const [session, setSession] = useState<any>(null);
   const [checking, setChecking] = useState(true);
   const [authPage, setAuthPage] = useState(isAuthRoute);
@@ -237,7 +245,7 @@ export default function WebExperience() {
     return (
       <View style={s.loading}>
         <SvgXml xml={brandLogo} width={54} height={54} />
-        <ActivityIndicator color={theme.cyan} size="small" />
+        <ActivityIndicator color={t.cyan} size="small" />
         <Text style={s.muted}>Opening your workspace…</Text>
       </View>
     );
@@ -257,7 +265,7 @@ export default function WebExperience() {
             <Brand compact={mobile} />
           </Pressable>
 
-          {!mobile && !authPage ? (
+          {!stacked && !authPage ? (
             <View style={s.navLinks}>
               <Pressable onPress={() => scrollToId('oryn-demo')}><Text style={s.navLink}>Live demo</Text></Pressable>
               <Pressable onPress={() => scrollToId('oryn-features')}><Text style={s.navLink}>Features</Text></Pressable>
@@ -266,6 +274,7 @@ export default function WebExperience() {
           ) : null}
 
           <View style={s.headerActions}>
+            <ThemeToggle compact />
             {!mobile && !authPage ? (
               <Pressable style={s.outlineButton} onPress={() => openPublicPage(true)}>
                 <Text style={s.outlineText}>Sign in</Text>
@@ -278,25 +287,25 @@ export default function WebExperience() {
         </View>
 
         {authPage ? (
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.authPage, mobile && s.authPageMobile]}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.authPage, stacked && s.authPageMobile]}>
             <View style={s.authAuraOne} />
             <View style={s.authAuraTwo} />
-            <View style={[s.authStory, mobile && s.authStoryMobile]}>
+            <View style={[s.authStory, stacked && s.authStoryMobile]}>
               <Brand compact={mobile} />
               <View style={s.signalPill}>
                 <View style={s.liveDot} />
                 <Text style={s.signalText}>THE NEURAL CREATIVE WORKSPACE</Text>
               </View>
-              <Text style={[s.authTitle, mobile && s.authTitleMobile]}>
+              <Text style={[s.authTitle, { fontSize: small ? 40 : width < 900 ? 48 : 58, lineHeight: small ? 44 : width < 900 ? 52 : 62 }]}>
                 {brand.headline}{'\n'}<Text style={s.gradientWord}>{brand.headlineAccent}</Text>
               </Text>
               {!mobile ? (
                 <>
                   <Text style={s.authLead}>A private visual home for prompts, references and creative systems. Designed to keep every idea connected and ready to evolve.</Text>
                   <View style={s.authFeatures}>
-                    <FeatureRow icon="✦" title="Visual library" copy="An adaptive idea feed built for exploration." color={theme.violet2} />
-                    <FeatureRow icon="⌁" title="Cloud mind" copy="One living workspace across web and Android." color={theme.cyan} />
-                    <FeatureRow icon="◌" title="Creator network" copy="Publish only when an idea is ready." color={theme.green} />
+                    <FeatureRow icon="✦" title="Visual library" copy="An adaptive idea feed built for exploration." color={t.violet2} />
+                    <FeatureRow icon="⌁" title="Cloud mind" copy="One living workspace across web and Android." color={t.cyan} />
+                    <FeatureRow icon="◌" title="Creator network" copy="Publish only when an idea is ready." color={t.green} />
                   </View>
                 </>
               ) : null}
@@ -307,11 +316,11 @@ export default function WebExperience() {
                 <View style={s.orbitCore}><Text style={s.orbitGlyph}>O</Text></View>
                 <View style={s.orbitNode} />
               </View>
-              <Text style={s.cardKicker}>WELCOME TO ORYN</Text>
+              <View style={s.authCardTopRow}><Text style={s.cardKicker}>WELCOME TO ORYN</Text><ThemeToggle compact /></View>
               <Text style={s.cardTitle}>{authMode === 'signup' ? 'Create your account' : 'Sign in to your space'}</Text>
               <Text style={s.cardCopy}>Sign in once to reach your creative library on web and Android. Your private drafts stay yours until you choose to publish.</Text>
               <GoogleSignInButton
-                variant="dark"
+                variant={dark ? 'dark' : 'light'}
                 onError={(error) => { setNoticeTone('error'); setNotice(error.message); }}
                 style={s.googleButton}
               />
@@ -335,8 +344,8 @@ export default function WebExperience() {
                   autoComplete="email"
                   keyboardType="email-address"
                   placeholder="you@example.com"
-                  placeholderTextColor={theme.dim}
-                  style={s.emailInput}
+                  placeholderTextColor={t.dim}
+                  style={[s.emailInput, mobile && s.inputMobile]}
                   accessibilityLabel="Email address"
                 />
               </View>
@@ -352,8 +361,8 @@ export default function WebExperience() {
                   autoCorrect={false}
                   autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
                   placeholder={authMode === 'signup' ? 'At least 8 characters' : 'Enter your password'}
-                  placeholderTextColor={theme.dim}
-                  style={s.emailInput}
+                  placeholderTextColor={t.dim}
+                  style={[s.emailInput, mobile && s.inputMobile]}
                   accessibilityLabel="Password"
                 />
               </View>
@@ -371,8 +380,8 @@ export default function WebExperience() {
                       autoCorrect={false}
                       autoComplete="new-password"
                       placeholder="Enter your password again"
-                      placeholderTextColor={theme.dim}
-                      style={s.emailInput}
+                      placeholderTextColor={t.dim}
+                      style={[s.emailInput, mobile && s.inputMobile]}
                       accessibilityLabel="Confirm password"
                     />
                   </View>
@@ -419,13 +428,13 @@ export default function WebExperience() {
             <View style={[s.hero, mobile && s.heroMobile]}>
               <View style={s.auraOne} />
               <View style={s.auraTwo} />
-              <View style={[s.heroRow, mobile && s.heroRowMobile]}>
+              <View style={[s.heroRow, stacked && s.heroRowMobile]}>
                 <View style={s.heroCopy}>
                   <View style={s.signalPill}>
                     <View style={s.liveDot} />
                     <Text style={s.signalText}>THE NEURAL CREATIVE WORKSPACE</Text>
                   </View>
-                  <Text style={[s.heroTitle, mobile && s.heroTitleMobile]}>
+                  <Text style={[s.heroTitle, { fontSize: small ? 40 : width < 640 ? 46 : width < 900 ? 56 : width < 1200 ? 62 : 68, lineHeight: small ? 44 : width < 640 ? 50 : width < 900 ? 60 : width < 1200 ? 66 : 72 }]}>
                     {brand.headline}{'\n'}<Text style={s.gradientWord}>{brand.headlineAccent}</Text>
                   </Text>
                   <Text style={s.heroDescription}>
@@ -441,35 +450,35 @@ export default function WebExperience() {
                   </View>
                   <Text style={s.heroMeta}>Free to start · No password required · One account everywhere</Text>
                   <View style={s.trustRow}>
-                    <View style={s.trustPill}><Text style={[s.trustIcon, { color: theme.cyan }]}>✓</Text><Text style={s.trustItem}>Cloud synced</Text></View>
-                    <View style={s.trustPill}><Text style={[s.trustIcon, { color: theme.violet2 }]}>◇</Text><Text style={s.trustItem}>Private drafts</Text></View>
-                    <View style={s.trustPill}><Text style={[s.trustIcon, { color: theme.green }]}>◎</Text><Text style={s.trustItem}>Creator community</Text></View>
+                    <View style={s.trustPill}><Text style={[s.trustIcon, { color: t.cyan }]}>✓</Text><Text style={s.trustItem}>Cloud synced</Text></View>
+                    <View style={s.trustPill}><Text style={[s.trustIcon, { color: t.violet2 }]}>◇</Text><Text style={s.trustItem}>Private drafts</Text></View>
+                    <View style={s.trustPill}><Text style={[s.trustIcon, { color: t.green }]}>◎</Text><Text style={s.trustItem}>Creator community</Text></View>
                   </View>
                 </View>
 
-                <View nativeID="oryn-demo" style={[s.demoWrap, mobile && s.demoWrapMobile]}>
+                <View nativeID="oryn-demo" style={[s.demoWrap, stacked && s.demoWrapStacked]}>
                   <LiveDemo onSignIn={() => openPublicPage(true)} />
                 </View>
               </View>
             </View>
 
             {/* Features */}
-            <View nativeID="oryn-features" style={s.section}>
+            <View nativeID="oryn-features" style={[s.section, mobile && s.sectionMobile]}>
               <Text style={s.sectionKicker}>BUILT AROUND YOUR CREATIVE FLOW</Text>
               <Text style={[s.sectionTitle, mobile && s.sectionTitleMobile]}>Everything in its right place.</Text>
               <Text style={s.sectionIntro}>The same library, the same account, the same design system — on web and Android.</Text>
-              <View style={[s.features, mobile && s.featuresMobile]}>
-                <FeatureCard number="01" icon="✦" color={theme.violet2} title="A library that stays useful" body="Save prompts with categories, tags, collections, favourites and version history. Search everything from one command bar." />
-                <FeatureCard number="02" icon="⌁" color={theme.cyan} title="Cloud mind" body="One living workspace across web and Android. Draft privately, attach references and continue exactly where you left off." />
-                <FeatureCard number="03" icon="◌" color={theme.green} title="Share on your terms" body="Keep work private while it is forming, then publish selected pieces to the creator community whenever you choose." />
+              <View style={[s.features, stacked && s.featuresMobile]}>
+                <FeatureCard number="01" icon="✦" color={t.violet2} title="A library that stays useful" body="Save prompts with categories, tags, collections, favourites and version history. Search everything from one command bar." />
+                <FeatureCard number="02" icon="⌁" color={t.cyan} title="Cloud mind" body="One living workspace across web and Android. Draft privately, attach references and continue exactly where you left off." />
+                <FeatureCard number="03" icon="◌" color={t.green} title="Share on your terms" body="Keep work private while it is forming, then publish selected pieces to the creator community whenever you choose." />
               </View>
             </View>
 
             {/* Workflow */}
-            <View nativeID="oryn-workflow" style={s.sectionAlt}>
+            <View nativeID="oryn-workflow" style={[s.sectionAlt, mobile && s.sectionAltMobile]}>
               <Text style={s.sectionKicker}>ONE SIMPLE CREATIVE FLOW</Text>
               <Text style={[s.sectionTitle, mobile && s.sectionTitleMobile]}>From spark to signal.</Text>
-              <View style={[s.workflow, mobile && s.workflowMobile]}>
+              <View style={[s.workflow, stacked && s.workflowMobile]}>
                 <FlowStep number="01" title="Capture" body="Save the thought before it disappears." />
                 <FlowStep number="02" title="Organise" body="Use tags, categories and collections." />
                 <FlowStep number="03" title="Create" body="Build on your strongest directions." />
@@ -478,7 +487,7 @@ export default function WebExperience() {
             </View>
 
             {/* Devices */}
-            <View style={s.section}>
+            <View style={[s.section, mobile && s.sectionMobile]}>
               <View style={[s.devicePanel, mobile && s.devicePanelMobile]}>
                 <View style={s.deviceCopy}>
                   <Text style={s.sectionKicker}>ONE ACCOUNT · EVERY DEVICE</Text>
@@ -486,12 +495,12 @@ export default function WebExperience() {
                   <Text style={s.deviceBody}>Begin a prompt in your browser and continue in the Android app. Your cloud library, collections and published work stay in sync in real time.</Text>
                 </View>
                 <View style={s.devicePills}>
-                  <View style={[s.devicePill, { borderColor: theme.violet, backgroundColor: '#8B5CF61A' }]}>
-                    <Text style={[s.devicePillIcon, { color: theme.violet2 }]}>◎</Text>
+                  <View style={[s.devicePill, { borderColor: t.violet, backgroundColor: t.violetTint }]}>
+                    <Text style={[s.devicePillIcon, { color: t.violet2 }]}>◎</Text>
                     <View><Text style={s.devicePillTitle}>Web</Text><Text style={s.devicePillSub}>THIS BROWSER</Text></View>
                   </View>
-                  <View style={[s.devicePill, { borderColor: theme.cyan, backgroundColor: '#62E6FF14' }]}>
-                    <Text style={[s.devicePillIcon, { color: theme.cyan }]}>▣</Text>
+                  <View style={[s.devicePill, { borderColor: t.cyan, backgroundColor: t.cyanTint }]}>
+                    <Text style={[s.devicePillIcon, { color: t.cyan }]}>▣</Text>
                     <View><Text style={s.devicePillTitle}>Android</Text><Text style={s.devicePillSub}>ORYN APP</Text></View>
                   </View>
                   <View style={s.syncPill}>
@@ -503,7 +512,7 @@ export default function WebExperience() {
             </View>
 
             {/* CTA */}
-            <View style={s.section}>
+            <View style={[s.section, mobile && s.sectionMobile]}>
               <View style={s.ctaPanel}>
                 <View style={s.ctaAura} />
                 <Text style={s.cardKicker}>YOUR NEXT GOOD IDEA NEEDS A HOME</Text>
@@ -550,6 +559,7 @@ export default function WebExperience() {
       {mobile ? (
         <View style={s.mobileTop}>
           <Pressable onPress={() => setSection('workspace')}><Brand compact /></Pressable>
+          <ThemeToggle compact />
           <Pressable accessibilityLabel="Toggle navigation" onPress={() => setMenuOpen((v) => !v)} style={s.menuButton}>
             <Text style={s.menuGlyph}>{menuOpen ? '×' : '☰'}</Text>
           </Pressable>
@@ -620,6 +630,7 @@ export default function WebExperience() {
               <Text style={s.topTitle}>{titles[section]}</Text>
             </View>
             <View style={s.topbarRight}>
+              <ThemeToggle compact />
               <View style={s.syncPill}>
                 <View style={s.liveDot} />
                 <Text style={s.syncText}>CLOUD SYNCED</Text>
@@ -633,7 +644,7 @@ export default function WebExperience() {
           {section === 'workspace' ? (
             <CloudOnlyApp embedded />
           ) : (
-            <AccountHub dark localPrompts={[]} openProfile={section === 'profile'} />
+            <AccountHub dark={dark} localPrompts={[]} openProfile={section === 'profile'} />
           )}
         </View>
 
@@ -658,9 +669,12 @@ export default function WebExperience() {
 /* ------------------------------ Brand ------------------------------ */
 
 function Brand({ compact = false }: { compact?: boolean }) {
+  const { width } = useWindowDimensions();
+  const s = useWebStyles();
+  const logoSize = width < 480 ? 32 : 38;
   return (
     <View style={s.brand}>
-      <SvgXml xml={brandLogo} width={38} height={38} />
+      <SvgXml xml={brandLogo} width={logoSize} height={logoSize} />
       {!compact ? (
         <View>
           <Text style={s.brandName}>{brand.name}</Text>
@@ -672,6 +686,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
 }
 
 function FeatureRow({ icon, title, copy, color }: { icon: string; title: string; copy: string; color: string }) {
+  const s = useWebStyles();
   return (
     <View style={s.featureRow}>
       <View style={[s.featureRowIcon, { borderColor: color }]}><Text style={[s.featureRowGlyph, { color }]}>{icon}</Text></View>
@@ -684,6 +699,7 @@ function FeatureRow({ icon, title, copy, color }: { icon: string; title: string;
 }
 
 function FeatureCard({ number, icon, color, title, body }: { number: string; icon: string; color: string; title: string; body: string }) {
+  const s = useWebStyles();
   return (
     <View style={s.featureCard}>
       <Text style={s.featureNumber}>{number}</Text>
@@ -695,6 +711,7 @@ function FeatureCard({ number, icon, color, title, body }: { number: string; ico
 }
 
 function FlowStep({ number, title, body }: { number: string; title: string; body: string }) {
+  const s = useWebStyles();
   return (
     <View style={s.flowStep}>
       <Text style={s.flowNumber}>{number}</Text>
@@ -717,6 +734,7 @@ function NavButton({
   compact?: boolean;
   stacked?: boolean;
 }) {
+  const s = useWebStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -739,6 +757,10 @@ function NavButton({
 /* --------------------------- Live demo --------------------------- */
 
 function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
+  const { dark } = useTheme();
+  const { width } = useWindowDimensions();
+  const s = useWebStyles();
+  const t = dark ? orynTheme : orynLightTheme;
   const [prompts, setPrompts] = useState<DemoPrompt[]>(initialDemoPrompts);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<DemoFilter>('all');
@@ -799,23 +821,23 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
   const canAdd = newTitle.trim().length > 0;
 
   return (
-    <View style={s.demoPanel}>
+    <View style={[s.demoPanel, width < 480 && s.demoPanelMobile]}>
       <View style={s.demoHeader}>
         <View>
           <Text style={s.demoKicker}>LIVE DEMO — TRY IT NOW</Text>
           <Text style={s.demoTitle}>Your idea feed</Text>
         </View>
         <View style={s.demoBadge}>
-          <View style={[s.liveDot, { backgroundColor: theme.violet2 }]} />
-          <Text style={[s.syncText, { color: theme.violet2 }]}>INTERACTIVE</Text>
+          <View style={[s.liveDot, { backgroundColor: t.violet2 }]} />
+          <Text style={[s.syncText, { color: t.violet2 }]}>INTERACTIVE</Text>
         </View>
       </View>
 
       <View style={s.demoMetrics}>
-        <DemoMetric value={String(prompts.length).padStart(2, '0')} label="IDEAS" color={theme.cyan} icon="⌘" />
-        <DemoMetric value={String(drafts).padStart(2, '0')} label="DRAFTS" color={theme.violet2} icon="◇" />
-        <DemoMetric value={String(published).padStart(2, '0')} label="PUBLISHED" color={theme.green} icon="↗" />
-        <DemoMetric value={String(favourites).padStart(2, '0')} label="FAVOURITES" color={theme.coral} icon="☆" />
+        <DemoMetric value={String(prompts.length).padStart(2, '0')} label="IDEAS" color={t.cyan} icon="⌘" />
+        <DemoMetric value={String(drafts).padStart(2, '0')} label="DRAFTS" color={t.violet2} icon="◇" />
+        <DemoMetric value={String(published).padStart(2, '0')} label="PUBLISHED" color={t.green} icon="↗" />
+        <DemoMetric value={String(favourites).padStart(2, '0')} label="FAVOURITES" color={t.coral} icon="☆" />
       </View>
 
       <View style={s.searchBox}>
@@ -824,8 +846,8 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
           value={query}
           onChangeText={setQuery}
           placeholder="Search prompts, tags, categories…"
-          placeholderTextColor={theme.dim}
-          style={s.searchInput}
+          placeholderTextColor={t.dim}
+          style={[s.searchInput, width < 760 && s.inputMobile]}
           accessibilityLabel="Search demo prompts"
         />
         {query ? (
@@ -855,16 +877,16 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
           onChangeText={setNewTitle}
           onSubmitEditing={addPrompt}
           placeholder="Prompt title — e.g. Neon portrait lighting"
-          placeholderTextColor={theme.dim}
-          style={s.createInput}
+          placeholderTextColor={t.dim}
+          style={[s.createInput, width < 760 && s.inputMobile]}
           accessibilityLabel="Demo prompt title"
         />
         <TextInput
           value={newBody}
           onChangeText={setNewBody}
           placeholder="What should the AI create? (optional)"
-          placeholderTextColor={theme.dim}
-          style={s.createInput}
+          placeholderTextColor={t.dim}
+          style={[s.createInput, width < 760 && s.inputMobile]}
           accessibilityLabel="Demo prompt body"
         />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.categoryRow}>
@@ -901,7 +923,7 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
           </View>
         ) : (
           visible.map((item) => {
-            const accent = categoryColor(item.category);
+            const accent = categoryColorFor(item.category, dark);
             const publishedItem = item.status === 'published';
             return (
               <View key={item.id} style={s.demoCard}>
@@ -922,7 +944,7 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
                 <Text style={s.demoCardBody} numberOfLines={2}>{item.body}</Text>
                 <View style={s.demoCardFooter}>
                   <View>
-                    <Text style={[s.demoCardStatus, publishedItem && { color: theme.green }]}>
+                    <Text style={[s.demoCardStatus, publishedItem && { color: t.green }]}>
                       {publishedItem ? '● LIVE SIGNAL' : 'PRIVATE DRAFT'}
                     </Text>
                     <View style={s.tagRow}>
@@ -936,7 +958,7 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
                     onPress={() => togglePublish(item.id)}
                     style={[s.publishButton, publishedItem && s.publishButtonLive]}
                   >
-                    <Text style={[s.publishButtonText, publishedItem && { color: theme.green }]}>
+                    <Text style={[s.publishButtonText, publishedItem && { color: t.green }]}>
                       {publishedItem ? '●' : '↗'}
                     </Text>
                   </Pressable>
@@ -958,6 +980,7 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
 }
 
 function DemoMetric({ value, label, color, icon }: { value: string; label: string; color: string; icon: string }) {
+  const s = useWebStyles();
   return (
     <View style={s.demoMetric}>
       <View style={s.demoMetricTop}>
@@ -972,23 +995,24 @@ function DemoMetric({ value, label, color, icon }: { value: string; label: strin
 
 /* ------------------------------ Styles ------------------------------ */
 
-const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: theme.bg },
-  loading: { flex: 1, backgroundColor: theme.bg, alignItems: 'center', justifyContent: 'center', gap: 14 },
-  loadingMark: { width: 48, height: 48, borderRadius: 15, backgroundColor: theme.text, alignItems: 'center', justifyContent: 'center' },
-  loadingGlyph: { color: theme.bg, fontSize: 29, fontWeight: '900' },
-  muted: { color: theme.muted, fontSize: 13 },
+function makeStyles(t: OrynPalette) {
+  return StyleSheet.create({
+  page: { flex: 1, backgroundColor: t.bg },
+  loading: { flex: 1, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center', gap: 14 },
+  loadingMark: { width: 48, height: 48, borderRadius: 15, backgroundColor: t.text, alignItems: 'center', justifyContent: 'center' },
+  loadingGlyph: { color: t.bg, fontSize: 29, fontWeight: '900' },
+  muted: { color: t.muted, fontSize: 13 },
   pressed: { opacity: 0.78, transform: [{ scale: 0.99 }] },
   disabled: { opacity: 0.45 },
   spacer: { flex: 1 },
-  liveDot: { width: 7, height: 7, borderRadius: 10, backgroundColor: theme.green },
+  liveDot: { width: 7, height: 7, borderRadius: 10, backgroundColor: t.green },
 
   /* Brand — mirrors the dashboard Brand component */
   brand: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  brandMark: { width: 42, height: 42, borderRadius: 14, backgroundColor: theme.text, alignItems: 'center', justifyContent: 'center' },
-  brandGlyph: { color: theme.bg, fontSize: 24, fontWeight: '900' },
-  brandName: { color: theme.text, fontSize: 14, fontWeight: '900', letterSpacing: 1.8 },
-  brandSub: { color: theme.dim, fontSize: 7, fontWeight: '800', letterSpacing: 1.8, marginTop: 4 },
+  brandMark: { width: 42, height: 42, borderRadius: 14, backgroundColor: t.text, alignItems: 'center', justifyContent: 'center' },
+  brandGlyph: { color: t.bg, fontSize: 24, fontWeight: '900' },
+  brandName: { color: t.text, fontSize: 14, fontWeight: '900', letterSpacing: 1.8 },
+  brandSub: { color: t.dim, fontSize: 7, fontWeight: '800', letterSpacing: 1.8, marginTop: 4 },
 
   /* Public header */
   header: {
@@ -999,16 +1023,16 @@ const s = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 18,
     borderBottomWidth: 1,
-    borderColor: theme.line,
-    backgroundColor: '#07070AF2',
+    borderColor: t.line,
+    backgroundColor: t.headerBg,
   },
   headerMobile: { minHeight: 64, paddingHorizontal: 16 },
   navLinks: { flexDirection: 'row', alignItems: 'center', gap: 26 },
-  navLink: { color: theme.muted, fontSize: 12, fontWeight: '700' },
+  navLink: { color: t.muted, fontSize: 12, fontWeight: '700' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  outlineButton: { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 12 },
-  outlineText: { fontSize: 11, fontWeight: '800', color: theme.text },
-  primaryButton: { backgroundColor: theme.violet, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  outlineButton: { borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, paddingHorizontal: 16, paddingVertical: 11, borderRadius: 12 },
+  outlineText: { fontSize: 11, fontWeight: '800', color: t.text },
+  primaryButton: { backgroundColor: t.violet, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', letterSpacing: 0.4 },
   heroButton: { paddingHorizontal: 20, paddingVertical: 14, borderRadius: 14 },
 
@@ -1016,236 +1040,247 @@ const s = StyleSheet.create({
   landing: { paddingBottom: 28 },
   hero: { position: 'relative', overflow: 'hidden', paddingHorizontal: 28, paddingTop: 56, paddingBottom: 64 },
   heroMobile: { paddingHorizontal: 18, paddingTop: 36, paddingBottom: 44 },
-  auraOne: { position: 'absolute', width: 640, height: 640, borderRadius: 640, backgroundColor: '#5928B8', opacity: 0.16, top: -300, right: -160 },
-  auraTwo: { position: 'absolute', width: 480, height: 480, borderRadius: 480, backgroundColor: '#087C8E', opacity: 0.1, bottom: -260, left: -140 },
+  auraOne: { position: 'absolute', width: 640, height: 640, borderRadius: 640, backgroundColor: t.auraViolet, opacity: 0.16, top: -300, right: -160 },
+  auraTwo: { position: 'absolute', width: 480, height: 480, borderRadius: 480, backgroundColor: t.auraCyan, opacity: 0.1, bottom: -260, left: -140 },
   heroRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 40, maxWidth: 1380, width: '100%', alignSelf: 'center' },
   heroRowMobile: { flexDirection: 'column' },
   heroCopy: { flex: 1, minWidth: 0, paddingTop: 18 },
-  signalPill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: theme.line, backgroundColor: '#111116CC', borderRadius: 30, paddingHorizontal: 13, paddingVertical: 9 },
-  signalText: { color: theme.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1.5 },
-  heroTitle: { color: theme.text, fontSize: 66, lineHeight: 70, letterSpacing: -3, fontWeight: '900', marginTop: 24 },
+  signalPill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: t.line, backgroundColor: '#111116CC', borderRadius: 30, paddingHorizontal: 13, paddingVertical: 9 },
+  signalText: { color: t.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1.5 },
+  heroTitle: { color: t.text, fontSize: 66, lineHeight: 70, letterSpacing: -3, fontWeight: '900', marginTop: 24 },
   heroTitleMobile: { fontSize: 44, lineHeight: 48, letterSpacing: -2 },
-  gradientWord: { color: theme.violet2 },
-  heroDescription: { color: theme.muted, fontSize: 15, lineHeight: 25, maxWidth: 520, marginTop: 20 },
+  gradientWord: { color: t.violet2 },
+  heroDescription: { color: t.muted, fontSize: 15, lineHeight: 25, maxWidth: 520, marginTop: 20 },
   heroActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 28 },
-  heroMeta: { color: theme.dim, fontSize: 10, marginTop: 14 },
+  heroMeta: { color: t.dim, fontSize: 10, marginTop: 14 },
   trustRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 26 },
-  trustPill: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
+  trustPill: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
   trustIcon: { fontSize: 11, fontWeight: '900' },
-  trustItem: { color: theme.muted, fontSize: 10, fontWeight: '700' },
+  trustItem: { color: t.muted, fontSize: 10, fontWeight: '700' },
 
   /* Live demo */
   demoWrap: { flex: 1, minWidth: 0, width: '100%', maxWidth: 620 },
-  demoWrapMobile: { maxWidth: '100%' },
+  demoWrapStacked: { maxWidth: 780, alignSelf: 'center' },
+  sectionMobile: { paddingHorizontal: 18, paddingVertical: 40 },
+  sectionAltMobile: { paddingHorizontal: 18, paddingVertical: 40 },
+  inputMobile: { fontSize: 16 },
+  demoPanelMobile: { padding: 14, borderRadius: 20 },
+  authCardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   demoPanel: {
-    backgroundColor: theme.surface,
+    backgroundColor: t.surface,
     borderWidth: 1,
-    borderColor: theme.line,
+    borderColor: t.line,
     borderRadius: 24,
     padding: 20,
     shadowColor: '#000',
-    shadowOpacity: 0.5,
+    shadowOpacity: t === orynTheme ? 0.5 : 0.14,
     shadowRadius: 40,
     shadowOffset: { width: 0, height: 24 },
     elevation: 18,
   },
   demoHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
-  demoKicker: { color: theme.cyan, fontSize: 8, fontWeight: '900', letterSpacing: 2 },
-  demoTitle: { color: theme.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.6, marginTop: 7 },
-  demoBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: '#64479A', backgroundColor: '#251B36', borderRadius: 20, paddingHorizontal: 11, paddingVertical: 7 },
+  demoKicker: { color: t.cyan, fontSize: 8, fontWeight: '900', letterSpacing: 2 },
+  demoTitle: { color: t.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.6, marginTop: 7 },
+  demoBadge: { flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: t.activeBorder, backgroundColor: t.activeBg, borderRadius: 20, paddingHorizontal: 11, paddingVertical: 7 },
   demoMetrics: { flexDirection: 'row', gap: 10, marginTop: 18 },
-  demoMetric: { flex: 1, minWidth: 64, backgroundColor: theme.raised, borderWidth: 1, borderColor: theme.line, borderRadius: 16, padding: 12 },
+  demoMetric: { flex: 1, minWidth: 64, backgroundColor: t.raised, borderWidth: 1, borderColor: t.line, borderRadius: 16, padding: 12 },
   demoMetricTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   demoMetricIcon: { fontSize: 13, fontWeight: '900' },
   demoMetricSignal: { width: 22, height: 3, borderRadius: 2 },
-  demoMetricValue: { color: theme.text, fontSize: 20, fontWeight: '900', marginTop: 8 },
-  demoMetricLabel: { color: theme.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1, marginTop: 3 },
-  searchBox: { flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 14, backgroundColor: theme.raised, borderWidth: 1, borderColor: theme.line, paddingHorizontal: 14, marginTop: 14 },
-  searchIcon: { color: theme.cyan, fontSize: 18, marginRight: 10 },
-  searchInput: { flex: 1, height: '100%', color: theme.text, fontSize: 12, outlineStyle: 'none' } as any,
-  searchClear: { color: theme.muted, fontSize: 18, paddingLeft: 8 },
+  demoMetricValue: { color: t.text, fontSize: 20, fontWeight: '900', marginTop: 8 },
+  demoMetricLabel: { color: t.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1, marginTop: 3 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 14, backgroundColor: t.raised, borderWidth: 1, borderColor: t.line, paddingHorizontal: 14, marginTop: 14 },
+  searchIcon: { color: t.cyan, fontSize: 18, marginRight: 10 },
+  searchInput: { flex: 1, height: '100%', color: t.text, fontSize: 12, outlineStyle: 'none' } as any,
+  searchClear: { color: t.muted, fontSize: 18, paddingLeft: 8 },
   filterRow: { gap: 8, paddingVertical: 12 },
-  filterChip: { height: 34, borderRadius: 18, paddingHorizontal: 14, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  filterChipActive: { borderColor: '#64479A', backgroundColor: '#251B36' },
-  filterText: { color: theme.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1 },
-  filterTextActive: { color: theme.violet2 },
-  filterDot: { width: 5, height: 5, borderRadius: 6, backgroundColor: theme.violet2 },
-  createBox: { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.raised, borderRadius: 18, padding: 14 },
-  createInput: { minHeight: 44, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, borderRadius: 12, paddingHorizontal: 12, color: theme.text, fontSize: 12, marginTop: 9, outlineStyle: 'none' } as any,
+  filterChip: { height: 34, borderRadius: 18, paddingHorizontal: 14, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  filterChipActive: { borderColor: t.activeBorder, backgroundColor: t.activeBg },
+  filterText: { color: t.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1 },
+  filterTextActive: { color: t.violet2 },
+  filterDot: { width: 5, height: 5, borderRadius: 6, backgroundColor: t.violet2 },
+  createBox: { borderWidth: 1, borderColor: t.line, backgroundColor: t.raised, borderRadius: 18, padding: 14 },
+  createInput: { minHeight: 44, borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, borderRadius: 12, paddingHorizontal: 12, color: t.text, fontSize: 12, marginTop: 9, outlineStyle: 'none' } as any,
   categoryRow: { gap: 7, paddingVertical: 11 },
-  categoryChoice: { borderWidth: 1, borderColor: theme.line, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: theme.surface },
-  categoryChoiceActive: { borderColor: theme.violet, backgroundColor: '#2A1E40' },
-  categoryChoiceText: { color: theme.dim, fontSize: 8, fontWeight: '800' },
-  categoryChoiceTextActive: { color: theme.violet2 },
-  addButton: { height: 44, borderRadius: 13, backgroundColor: theme.violet, alignItems: 'center', justifyContent: 'center' },
+  categoryChoice: { borderWidth: 1, borderColor: t.line, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: t.surface },
+  categoryChoiceActive: { borderColor: t.violet, backgroundColor: t.chipActiveBg },
+  categoryChoiceText: { color: t.dim, fontSize: 8, fontWeight: '800' },
+  categoryChoiceTextActive: { color: t.violet2 },
+  addButton: { height: 44, borderRadius: 13, backgroundColor: t.violet, alignItems: 'center', justifyContent: 'center' },
   addButtonText: { color: '#FFF', fontSize: 9, fontWeight: '900', letterSpacing: 1 },
   demoCards: { gap: 10, marginTop: 14 },
-  demoCard: { backgroundColor: theme.raised, borderWidth: 1, borderColor: theme.line, borderRadius: 18, padding: 15 },
+  demoCard: { backgroundColor: t.raised, borderWidth: 1, borderColor: t.line, borderRadius: 18, padding: 15 },
   demoCardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   categoryPill: { borderRadius: 13, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 6 },
   categoryDot: { width: 5, height: 5, borderRadius: 6 },
   categoryText: { fontSize: 6, fontWeight: '900', letterSpacing: 1.1 },
-  star: { color: theme.dim, fontSize: 18 },
-  starActive: { color: theme.yellow },
+  star: { color: t.dim, fontSize: 18 },
+  starActive: { color: t.yellow },
   deleteGlyph: { color: '#6E5360', fontSize: 17, fontWeight: '700', paddingLeft: 2 },
-  demoCardTitle: { color: theme.text, fontSize: 15, fontWeight: '900', letterSpacing: -0.3, marginTop: 11 },
-  demoCardBody: { color: theme.muted, fontSize: 11, lineHeight: 17, marginTop: 6 },
-  demoCardFooter: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, borderTopWidth: 1, borderColor: theme.line, marginTop: 13, paddingTop: 12 },
-  demoCardStatus: { color: theme.muted, fontSize: 7, fontWeight: '900', letterSpacing: 1.1 },
+  demoCardTitle: { color: t.text, fontSize: 15, fontWeight: '900', letterSpacing: -0.3, marginTop: 11 },
+  demoCardBody: { color: t.muted, fontSize: 11, lineHeight: 17, marginTop: 6 },
+  demoCardFooter: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, borderTopWidth: 1, borderColor: t.line, marginTop: 13, paddingTop: 12 },
+  demoCardStatus: { color: t.muted, fontSize: 7, fontWeight: '900', letterSpacing: 1.1 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 7 },
-  tag: { color: theme.dim, fontSize: 8, backgroundColor: theme.soft, borderRadius: 9, paddingHorizontal: 7, paddingVertical: 4, overflow: 'hidden' },
-  publishButton: { width: 34, height: 34, borderRadius: 11, backgroundColor: theme.violet, alignItems: 'center', justifyContent: 'center' },
-  publishButtonLive: { backgroundColor: '#B8F36B18', borderWidth: 1, borderColor: '#B8F36B44' },
+  tag: { color: t.dim, fontSize: 8, backgroundColor: t.soft, borderRadius: 9, paddingHorizontal: 7, paddingVertical: 4, overflow: 'hidden' },
+  publishButton: { width: 34, height: 34, borderRadius: 11, backgroundColor: t.violet, alignItems: 'center', justifyContent: 'center' },
+  publishButtonLive: { backgroundColor: t.liveBg, borderWidth: 1, borderColor: t.liveBorder },
   publishButtonText: { color: '#FFF', fontSize: 13, fontWeight: '900' },
-  demoEmpty: { borderWidth: 1, borderStyle: 'dashed', borderColor: theme.line, borderRadius: 18, alignItems: 'center', padding: 22, gap: 8 },
-  demoEmptyTitle: { color: theme.text, fontSize: 14, fontWeight: '900' },
-  demoEmptyCopy: { color: theme.dim, fontSize: 10, marginBottom: 6 },
-  miniButton: { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
-  miniButtonText: { color: theme.violet2, fontSize: 7, fontWeight: '900', letterSpacing: 1 },
+  demoEmpty: { borderWidth: 1, borderStyle: 'dashed', borderColor: t.line, borderRadius: 18, alignItems: 'center', padding: 22, gap: 8 },
+  demoEmptyTitle: { color: t.text, fontSize: 14, fontWeight: '900' },
+  demoEmptyCopy: { color: t.dim, fontSize: 10, marginBottom: 6 },
+  miniButton: { borderWidth: 1, borderColor: t.line, backgroundColor: t.surface, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8 },
+  miniButtonText: { color: t.violet2, fontSize: 7, fontWeight: '900', letterSpacing: 1 },
   demoFooter: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 16 },
-  demoFooterText: { color: theme.dim, fontSize: 9, lineHeight: 14, flex: 1, minWidth: 180 },
+  demoFooterText: { color: t.dim, fontSize: 9, lineHeight: 14, flex: 1, minWidth: 180 },
 
   /* Sections */
   section: { paddingHorizontal: 28, paddingVertical: 54, alignItems: 'center' },
-  sectionAlt: { paddingHorizontal: 28, paddingVertical: 54, alignItems: 'center', backgroundColor: theme.surface, borderTopWidth: 1, borderBottomWidth: 1, borderColor: theme.line },
-  sectionKicker: { color: theme.cyan, fontSize: 8, fontWeight: '900', letterSpacing: 2, textAlign: 'center' },
-  sectionTitle: { color: theme.text, fontSize: 34, fontWeight: '900', letterSpacing: -1.2, marginTop: 12, textAlign: 'center' },
+  sectionAlt: { paddingHorizontal: 28, paddingVertical: 54, alignItems: 'center', backgroundColor: t.surface, borderTopWidth: 1, borderBottomWidth: 1, borderColor: t.line },
+  sectionKicker: { color: t.cyan, fontSize: 8, fontWeight: '900', letterSpacing: 2, textAlign: 'center' },
+  sectionTitle: { color: t.text, fontSize: 34, fontWeight: '900', letterSpacing: -1.2, marginTop: 12, textAlign: 'center' },
   sectionTitleMobile: { fontSize: 27 },
-  sectionIntro: { color: theme.muted, fontSize: 12, lineHeight: 19, textAlign: 'center', maxWidth: 560, marginTop: 10 },
+  sectionIntro: { color: t.muted, fontSize: 12, lineHeight: 19, textAlign: 'center', maxWidth: 560, marginTop: 10 },
   features: { flexDirection: 'row', gap: 14, maxWidth: 1180, width: '100%', marginTop: 34 },
   featuresMobile: { flexDirection: 'column' },
-  featureCard: { flex: 1, position: 'relative', backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: 22, padding: 22, overflow: 'hidden' },
-  featureNumber: { position: 'absolute', right: 14, top: 6, color: '#FFFFFF08', fontSize: 44, fontWeight: '900' },
-  featureCardIcon: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, backgroundColor: theme.raised, alignItems: 'center', justifyContent: 'center' },
+  featureCard: { flex: 1, position: 'relative', backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 22, padding: 22, overflow: 'hidden' },
+  featureNumber: { position: 'absolute', right: 14, top: 6, color: t.ghostText, fontSize: 44, fontWeight: '900' },
+  featureCardIcon: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, backgroundColor: t.raised, alignItems: 'center', justifyContent: 'center' },
   featureCardGlyph: { fontSize: 17, fontWeight: '900' },
-  featureCardTitle: { color: theme.text, fontSize: 15, fontWeight: '900', marginTop: 16 },
-  featureCardBody: { color: theme.muted, fontSize: 11, lineHeight: 18, marginTop: 8 },
+  featureCardTitle: { color: t.text, fontSize: 15, fontWeight: '900', marginTop: 16 },
+  featureCardBody: { color: t.muted, fontSize: 11, lineHeight: 18, marginTop: 8 },
   workflow: { flexDirection: 'row', gap: 14, maxWidth: 1180, width: '100%', marginTop: 34 },
   workflowMobile: { flexDirection: 'column' },
-  flowStep: { flex: 1, backgroundColor: theme.raised, borderWidth: 1, borderColor: theme.line, borderRadius: 18, padding: 18 },
-  flowNumber: { color: theme.violet2, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
-  flowTitle: { color: theme.text, fontSize: 14, fontWeight: '900', marginTop: 10 },
-  flowBody: { color: theme.dim, fontSize: 10, lineHeight: 16, marginTop: 6 },
+  flowStep: { flex: 1, backgroundColor: t.raised, borderWidth: 1, borderColor: t.line, borderRadius: 18, padding: 18 },
+  flowNumber: { color: t.violet2, fontSize: 10, fontWeight: '900', letterSpacing: 1.5 },
+  flowTitle: { color: t.text, fontSize: 14, fontWeight: '900', marginTop: 10 },
+  flowBody: { color: t.dim, fontSize: 10, lineHeight: 16, marginTop: 6 },
 
   /* Devices */
-  devicePanel: { flexDirection: 'row', alignItems: 'center', gap: 36, maxWidth: 1180, width: '100%', backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: 24, padding: 30 },
+  devicePanel: { flexDirection: 'row', alignItems: 'center', gap: 36, maxWidth: 1180, width: '100%', backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 24, padding: 30 },
   devicePanelMobile: { flexDirection: 'column', alignItems: 'stretch', padding: 22 },
   deviceCopy: { flex: 1, minWidth: 0 },
-  deviceTitle: { color: theme.text, fontSize: 28, fontWeight: '900', letterSpacing: -1, marginTop: 10 },
+  deviceTitle: { color: t.text, fontSize: 28, fontWeight: '900', letterSpacing: -1, marginTop: 10 },
   deviceTitleMobile: { fontSize: 23 },
-  deviceBody: { color: theme.muted, fontSize: 12, lineHeight: 20, marginTop: 10, maxWidth: 520 },
+  deviceBody: { color: t.muted, fontSize: 12, lineHeight: 20, marginTop: 10, maxWidth: 520 },
   devicePills: { gap: 12, minWidth: 230 },
   devicePill: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 13 },
   devicePillIcon: { fontSize: 20, fontWeight: '900' },
-  devicePillTitle: { color: theme.text, fontSize: 13, fontWeight: '900' },
-  devicePillSub: { color: theme.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1.2, marginTop: 3 },
-  syncPill: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: '#B8F36B14', borderWidth: 1, borderColor: '#B8F36B33', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, alignSelf: 'flex-start' },
-  syncText: { fontSize: 7, fontWeight: '900', letterSpacing: 1, color: theme.green },
+  devicePillTitle: { color: t.text, fontSize: 13, fontWeight: '900' },
+  devicePillSub: { color: t.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1.2, marginTop: 3 },
+  syncPill: { flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: t.greenTintBg, borderWidth: 1, borderColor: t.greenTintBorder, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, alignSelf: 'flex-start' },
+  syncText: { fontSize: 7, fontWeight: '900', letterSpacing: 1, color: t.green },
 
   /* CTA + footer */
-  ctaPanel: { position: 'relative', overflow: 'hidden', width: '100%', maxWidth: 1180, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: 24, paddingHorizontal: 28, paddingVertical: 44, alignItems: 'center' },
-  ctaAura: { position: 'absolute', width: 420, height: 420, borderRadius: 420, backgroundColor: '#5928B8', opacity: 0.18, top: -220 },
-  ctaTitle: { color: theme.text, fontSize: 34, fontWeight: '900', letterSpacing: -1.2, textAlign: 'center', marginTop: 14, maxWidth: 640 },
+  ctaPanel: { position: 'relative', overflow: 'hidden', width: '100%', maxWidth: 1180, backgroundColor: t.surface, borderWidth: 1, borderColor: t.line, borderRadius: 24, paddingHorizontal: 28, paddingVertical: 44, alignItems: 'center' },
+  ctaAura: { position: 'absolute', width: 420, height: 420, borderRadius: 420, backgroundColor: t.auraViolet, opacity: 0.18, top: -220 },
+  ctaTitle: { color: t.text, fontSize: 34, fontWeight: '900', letterSpacing: -1.2, textAlign: 'center', marginTop: 14, maxWidth: 640 },
   ctaTitleMobile: { fontSize: 26 },
-  ctaCopy: { color: theme.muted, fontSize: 12, lineHeight: 19, textAlign: 'center', marginTop: 12, marginBottom: 24, maxWidth: 520 },
-  footer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16, paddingHorizontal: 28, paddingVertical: 26, borderTopWidth: 1, borderColor: theme.line },
-  footerText: { color: theme.dim, fontSize: 8, fontWeight: '800', letterSpacing: 1.5 },
+  ctaCopy: { color: t.muted, fontSize: 12, lineHeight: 19, textAlign: 'center', marginTop: 12, marginBottom: 24, maxWidth: 520 },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16, paddingHorizontal: 28, paddingVertical: 26, borderTopWidth: 1, borderColor: t.line },
+  footerText: { color: t.dim, fontSize: 8, fontWeight: '800', letterSpacing: 1.5 },
   footerLinks: { flexDirection: 'row', gap: 22 },
 
   /* Auth — mirrors the dashboard AuthScreen */
-  authPage: { flexGrow: 1, minHeight: 640, padding: 44, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 64, backgroundColor: theme.bg },
+  authPage: { flexGrow: 1, minHeight: 640, padding: 44, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 64, backgroundColor: t.bg },
   authPageMobile: { flexDirection: 'column', padding: 22, gap: 36 },
-  authAuraOne: { position: 'absolute', width: 620, height: 620, borderRadius: 620, backgroundColor: '#5928B8', opacity: 0.17, top: -260, right: -180 },
-  authAuraTwo: { position: 'absolute', width: 480, height: 480, borderRadius: 480, backgroundColor: '#087C8E', opacity: 0.1, bottom: -250, left: -120 },
+  authAuraOne: { position: 'absolute', width: 620, height: 620, borderRadius: 620, backgroundColor: t.auraViolet, opacity: 0.17, top: -260, right: -180 },
+  authAuraTwo: { position: 'absolute', width: 480, height: 480, borderRadius: 480, backgroundColor: t.auraCyan, opacity: 0.1, bottom: -250, left: -120 },
   authStory: { flex: 1, minWidth: 270, maxWidth: 640 },
   authStoryMobile: { maxWidth: '100%' },
-  authTitle: { color: theme.text, fontSize: 58, lineHeight: 62, letterSpacing: -2.8, fontWeight: '900', marginTop: 24 },
+  authTitle: { color: t.text, fontSize: 58, lineHeight: 62, letterSpacing: -2.8, fontWeight: '900', marginTop: 24 },
   authTitleMobile: { fontSize: 42, lineHeight: 46, letterSpacing: -2 },
-  authLead: { color: theme.muted, fontSize: 14, lineHeight: 24, maxWidth: 540, marginTop: 20 },
+  authLead: { color: t.muted, fontSize: 14, lineHeight: 24, maxWidth: 540, marginTop: 20 },
   authFeatures: { marginTop: 34, gap: 15 },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  featureRowIcon: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, backgroundColor: theme.surface, alignItems: 'center', justifyContent: 'center' },
+  featureRowIcon: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, backgroundColor: t.surface, alignItems: 'center', justifyContent: 'center' },
   featureRowGlyph: { fontSize: 17, fontWeight: '900' },
   featureRowCopy: { flex: 1 },
-  featureRowTitle: { color: theme.text, fontSize: 12, fontWeight: '900' },
-  featureRowText: { color: theme.dim, fontSize: 10, marginTop: 4 },
-  authCard: { width: '100%', maxWidth: 440, backgroundColor: '#111116E8', borderWidth: 1, borderColor: theme.line, borderRadius: 28, padding: 30, shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 40, shadowOffset: { width: 0, height: 24 }, elevation: 18 },
-  orbit: { width: 78, height: 78, borderRadius: 50, borderWidth: 1, borderColor: '#46366B', alignItems: 'center', justifyContent: 'center', marginBottom: 26 },
-  orbitCore: { width: 48, height: 48, borderRadius: 30, backgroundColor: theme.violet, alignItems: 'center', justifyContent: 'center' },
+  featureRowTitle: { color: t.text, fontSize: 12, fontWeight: '900' },
+  featureRowText: { color: t.dim, fontSize: 10, marginTop: 4 },
+  authCard: { width: '100%', maxWidth: 440, backgroundColor: t.cardGlass, borderWidth: 1, borderColor: t.line, borderRadius: 28, padding: 30, shadowColor: '#000', shadowOpacity: t === orynTheme ? 0.5 : 0.14, shadowRadius: 40, shadowOffset: { width: 0, height: 24 }, elevation: 18 },
+  orbit: { width: 78, height: 78, borderRadius: 50, borderWidth: 1, borderColor: t.orbitLine, alignItems: 'center', justifyContent: 'center', marginBottom: 26 },
+  orbitCore: { width: 48, height: 48, borderRadius: 30, backgroundColor: t.violet, alignItems: 'center', justifyContent: 'center' },
   orbitGlyph: { color: '#FFF', fontSize: 25, fontWeight: '900' },
-  orbitNode: { position: 'absolute', width: 10, height: 10, borderRadius: 10, backgroundColor: theme.cyan, top: 4, right: 8 },
-  cardKicker: { color: theme.cyan, fontSize: 8, fontWeight: '900', letterSpacing: 2 },
-  cardTitle: { color: theme.text, fontSize: 26, fontWeight: '900', letterSpacing: -0.8, marginTop: 10 },
-  cardCopy: { color: theme.muted, fontSize: 12, lineHeight: 20, marginTop: 10, marginBottom: 24 },
-  fieldLabel: { color: theme.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1.4 },
-  emailWrap: { marginTop: 9, height: 54, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.soft, borderRadius: 15, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15 },
-  emailIcon: { color: theme.violet2, fontSize: 14, fontWeight: '900', marginRight: 10 },
-  emailInput: { flex: 1, height: '100%', color: theme.text, fontSize: 12, outlineStyle: 'none' } as any,
-  authButton: { height: 54, borderRadius: 15, backgroundColor: theme.violet, alignItems: 'center', justifyContent: 'center', marginTop: 14 },
+  orbitNode: { position: 'absolute', width: 10, height: 10, borderRadius: 10, backgroundColor: t.cyan, top: 4, right: 8 },
+  cardKicker: { color: t.cyan, fontSize: 8, fontWeight: '900', letterSpacing: 2 },
+  cardTitle: { color: t.text, fontSize: 26, fontWeight: '900', letterSpacing: -0.8, marginTop: 10 },
+  cardCopy: { color: t.muted, fontSize: 12, lineHeight: 20, marginTop: 10, marginBottom: 24 },
+  fieldLabel: { color: t.muted, fontSize: 8, fontWeight: '900', letterSpacing: 1.4 },
+  emailWrap: { marginTop: 9, height: 54, borderWidth: 1, borderColor: t.line, backgroundColor: t.soft, borderRadius: 15, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15 },
+  emailIcon: { color: t.violet2, fontSize: 14, fontWeight: '900', marginRight: 10 },
+  emailInput: { flex: 1, height: '100%', color: t.text, fontSize: 12, outlineStyle: 'none' } as any,
+  authButton: { height: 54, borderRadius: 15, backgroundColor: t.violet, alignItems: 'center', justifyContent: 'center', marginTop: 14 },
   authButtonText: { color: '#FFF', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
   noticeBox: { borderWidth: 1, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 11, marginTop: 14 },
-  noticeSuccess: { borderColor: '#B8F36B44', backgroundColor: '#B8F36B12' },
-  noticeError: { borderColor: '#FF759755', backgroundColor: '#FF759714' },
+  noticeSuccess: { borderColor: t.liveBorder, backgroundColor: '#B8F36B12' },
+  noticeError: { borderColor: t.coralTintBorder, backgroundColor: t.coralTintBg },
   noticeText: { fontSize: 10, lineHeight: 16 },
-  noticeSuccessText: { color: theme.green },
-  noticeErrorText: { color: theme.coral },
+  noticeSuccessText: { color: t.green },
+  noticeErrorText: { color: t.coral },
   secureRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 7, marginTop: 20 },
-  secureIcon: { color: theme.green, fontSize: 12 },
-  secureText: { color: theme.dim, fontSize: 9 },
+  secureIcon: { color: t.green, fontSize: 12 },
+  secureText: { color: t.dim, fontSize: 9 },
   backLinkWrap: { alignItems: 'center', marginTop: 18 },
-  backLink: { fontSize: 10, fontWeight: '800', color: theme.muted },
+  backLink: { fontSize: 10, fontWeight: '800', color: t.muted },
   fieldLabelSpaced: { marginTop: 14 },
   googleButton: { width: '100%', marginTop: 2 },
-  dividerLabel: { color: theme.dim, fontSize: 8, fontWeight: '900', letterSpacing: 1.4, textAlign: 'center', marginTop: 20, marginBottom: 12 },
+  dividerLabel: { color: t.dim, fontSize: 8, fontWeight: '900', letterSpacing: 1.4, textAlign: 'center', marginTop: 20, marginBottom: 12 },
   authModeRow: { flexDirection: 'row', gap: 8, marginBottom: 2 },
-  authModeButton: { flex: 1, height: 42, borderRadius: 12, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.raised, alignItems: 'center', justifyContent: 'center' },
-  authModeButtonActive: { borderColor: '#64479A', backgroundColor: '#251B36' },
-  authModeText: { color: theme.dim, fontSize: 10, fontWeight: '800' },
-  authModeTextActive: { color: theme.violet2, fontWeight: '900' },
+  authModeButton: { flex: 1, height: 42, borderRadius: 12, borderWidth: 1, borderColor: t.line, backgroundColor: t.raised, alignItems: 'center', justifyContent: 'center' },
+  authModeButtonActive: { borderColor: t.activeBorder, backgroundColor: t.activeBg },
+  authModeText: { color: t.dim, fontSize: 10, fontWeight: '800' },
+  authModeTextActive: { color: t.violet2, fontWeight: '900' },
   linkRow: { alignItems: 'center', marginTop: 14 },
-  linkText: { color: theme.violet2, fontSize: 10, fontWeight: '800' },
-  privacyText: { color: theme.dim, fontSize: 9, lineHeight: 14, textAlign: 'center', marginTop: 18 },
+  linkText: { color: t.violet2, fontSize: 10, fontWeight: '800' },
+  privacyText: { color: t.dim, fontSize: 9, lineHeight: 14, textAlign: 'center', marginTop: 18 },
 
   /* Dashboard shell — mirrors CloudOnlyApp Sidebar/TopBar */
-  appShell: { flex: 1, flexDirection: 'row', backgroundColor: theme.bg },
-  sidebar: { backgroundColor: theme.surface, borderRightWidth: 1, borderColor: theme.line, paddingHorizontal: 16, paddingTop: 22, paddingBottom: 16 },
+  appShell: { flex: 1, flexDirection: 'row', backgroundColor: t.bg },
+  sidebar: { backgroundColor: t.surface, borderRightWidth: 1, borderColor: t.line, paddingHorizontal: 16, paddingTop: 22, paddingBottom: 16 },
   sidebarCompactBrand: { alignItems: 'center' },
-  sideLabel: { color: theme.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1.8, marginBottom: 11, marginLeft: 10, marginTop: 30 },
+  sideLabel: { color: t.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1.8, marginBottom: 11, marginLeft: 10, marginTop: 30 },
   navItem: { height: 46, paddingHorizontal: 12, borderRadius: 13, flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 5, position: 'relative' },
-  navActive: { backgroundColor: theme.soft },
+  navActive: { backgroundColor: t.soft },
   navCompact: { justifyContent: 'center', paddingHorizontal: 0 },
   navStacked: { flexDirection: 'column', height: 'auto', gap: 3, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 0 },
-  navIcon: { fontSize: 17, color: theme.dim, width: 22, textAlign: 'center' },
-  navIconActive: { color: theme.cyan },
-  navLabel: { fontSize: 11, fontWeight: '700', color: theme.muted },
-  navLabelActive: { color: theme.text, fontWeight: '900' },
+  navIcon: { fontSize: 17, color: t.dim, width: 22, textAlign: 'center' },
+  navIconActive: { color: t.cyan },
+  navLabel: { fontSize: 11, fontWeight: '700', color: t.muted },
+  navLabelActive: { color: t.text, fontWeight: '900' },
   navLabelStacked: { fontSize: 8 },
-  navPulse: { position: 'absolute', right: 11, width: 6, height: 6, borderRadius: 8, backgroundColor: theme.cyan },
-  neuralCard: { borderWidth: 1, borderColor: theme.line, borderRadius: 18, padding: 15, backgroundColor: theme.raised, marginBottom: 18 },
+  navPulse: { position: 'absolute', right: 11, width: 6, height: 6, borderRadius: 8, backgroundColor: t.cyan },
+  neuralCard: { borderWidth: 1, borderColor: t.line, borderRadius: 18, padding: 15, backgroundColor: t.raised, marginBottom: 18 },
   neuralOrb: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#8B5CF622', alignItems: 'center', justifyContent: 'center' },
-  neuralOrbText: { color: theme.violet2, fontSize: 16 },
-  neuralTitle: { color: theme.text, fontSize: 11, fontWeight: '900', marginTop: 12 },
-  neuralCopy: { color: theme.dim, fontSize: 9, lineHeight: 15, marginTop: 5 },
+  neuralOrbText: { color: t.violet2, fontSize: 16 },
+  neuralTitle: { color: t.text, fontSize: 11, fontWeight: '900', marginTop: 12 },
+  neuralCopy: { color: t.dim, fontSize: 9, lineHeight: 15, marginTop: 5 },
   neuralStatus: { flexDirection: 'row', alignItems: 'center', gap: 7, marginTop: 13 },
-  neuralStatusText: { color: theme.green, fontSize: 6, fontWeight: '900', letterSpacing: 1 },
-  sideUser: { borderTopWidth: 1, borderColor: theme.line, paddingTop: 15, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  avatar: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#8B5CF622', borderWidth: 1, borderColor: '#46366B', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 12, fontWeight: '900', color: theme.violet2 },
+  neuralStatusText: { color: t.green, fontSize: 6, fontWeight: '900', letterSpacing: 1 },
+  sideUser: { borderTopWidth: 1, borderColor: t.line, paddingTop: 15, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  avatar: { width: 34, height: 34, borderRadius: 12, backgroundColor: '#8B5CF622', borderWidth: 1, borderColor: t.orbitLine, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontSize: 12, fontWeight: '900', color: t.violet2 },
   userDetails: { flex: 1, minWidth: 0 },
-  userEmail: { fontSize: 10, fontWeight: '800', color: theme.text },
-  userPlan: { fontSize: 7, fontWeight: '900', color: theme.dim, letterSpacing: 1, marginTop: 3 },
-  signOutIcon: { fontSize: 16, color: theme.muted, padding: 6 },
-  appMain: { flex: 1, minWidth: 0, backgroundColor: theme.bg },
-  topbar: { minHeight: 72, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, backgroundColor: theme.surface, borderBottomWidth: 1, borderColor: theme.line },
-  topKicker: { color: theme.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1.6 },
-  topTitle: { color: theme.text, fontSize: 16, fontWeight: '900', marginTop: 4 },
+  userEmail: { fontSize: 10, fontWeight: '800', color: t.text },
+  userPlan: { fontSize: 7, fontWeight: '900', color: t.dim, letterSpacing: 1, marginTop: 3 },
+  signOutIcon: { fontSize: 16, color: t.muted, padding: 6 },
+  appMain: { flex: 1, minWidth: 0, backgroundColor: t.bg },
+  topbar: { minHeight: 72, paddingHorizontal: 24, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.line },
+  topKicker: { color: t.dim, fontSize: 7, fontWeight: '900', letterSpacing: 1.6 },
+  topTitle: { color: t.text, fontSize: 16, fontWeight: '900', marginTop: 4 },
   topbarRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   appContent: { flex: 1, minHeight: 0 },
-  mobileTop: { height: 60, backgroundColor: theme.surface, borderBottomWidth: 1, borderColor: theme.line, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  mobileTop: { height: 60, backgroundColor: t.surface, borderBottomWidth: 1, borderColor: t.line, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   menuButton: { padding: 8 },
-  menuGlyph: { fontSize: 20, color: theme.text },
-  mobileMenu: { backgroundColor: theme.surface, padding: 12, borderBottomWidth: 1, borderColor: theme.line },
+  menuGlyph: { fontSize: 20, color: t.text },
+  mobileMenu: { backgroundColor: t.surface, padding: 12, borderBottomWidth: 1, borderColor: t.line },
   signOutRow: { padding: 12 },
-  signOutText: { fontSize: 11, fontWeight: '800', color: theme.coral },
-  bottomNav: { minHeight: 62, backgroundColor: theme.surface, borderTopWidth: 1, borderColor: theme.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, paddingVertical: 6 },
+  signOutText: { fontSize: 11, fontWeight: '800', color: t.coral },
+  bottomNav: { minHeight: 62, backgroundColor: t.surface, borderTopWidth: 1, borderColor: t.line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 6, paddingVertical: 6 },
 });
+}
+
+function useWebStyles() {
+  const { dark } = useTheme();
+  return useMemo(() => makeStyles(dark ? orynTheme : orynLightTheme), [dark]);
+}

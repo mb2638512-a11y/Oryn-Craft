@@ -25,7 +25,8 @@ type CloudAttachment = CloudPrompt['attachments'][number];
 const categories = ['AI','Coding','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
 const paletteFor = (dark:boolean) => dark ? { bg:'#0D0B14', panel:'#191522', panel2:'#241E31', line:'#393047', text:'#F7F3FC', muted:'#AAA1B8', purple:'#B99BFF', green:'#71DDB6', red:'#FF879D' } : { bg:'#F7F6FB', panel:'#FFFFFF', panel2:'#F1EEF7', line:'#E4DEED', text:'#211A2B', muted:'#777184', purple:'#7654B8', green:'#21865F', red:'#C94D68' };
 
-export default function CloudOnlyApp() {\n  const { dark } = useTheme();\n  const palette = useMemo(() => paletteFor(dark), [dark]);\n  const st = useMemo(() => createStyles(palette), [palette]);
+export default function CloudOnlyApp() {
+  const { dark } = useTheme();\n  const palette = useMemo(() => paletteFor(dark), [dark]);\n  const st = useMemo(() => createStyles(palette), [palette]);
   const [session,setSession] = useState<any>(null);
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');

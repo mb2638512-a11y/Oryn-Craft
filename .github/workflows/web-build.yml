@@ -50,14 +50,15 @@ jobs:
           grep -q 'Cross-Origin-Opener-Policy: same-origin' dist-web/_headers
           echo "Web export and hosting headers verified."
       - name: Deploy to existing Cloudflare Pages Direct Upload project
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: 2291603504d1e333918f3a1fc6d26b82
-        run: npx --yes wrangler@4 pages deploy dist-web --project-name=oryn-craft --branch=firebase-auth-provider-separation
-      - name: Report missing Cloudflare deployment credential
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN == '' }}
-        run: echo "::warning::Cloudflare Pages deploy skipped because repository secret CLOUDFLARE_API_TOKEN is not configured."
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Cloudflare Pages deploy skipped: configure repository secret CLOUDFLARE_API_TOKEN."
+            exit 0
+          fi
+          npx --yes wrangler@4 pages deploy dist-web --project-name=oryn-craft --branch=firebase-auth-provider-separation
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:

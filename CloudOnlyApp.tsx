@@ -7,6 +7,7 @@ import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
 import { deleteCreatorMedia, deleteCreatorPost, uploadCreatorMedia } from './src/backend/social';
 import AccountHub from './src/backend/AccountHub';
+import { getCurrentSession } from './src/backend/auth';
 import GoogleSignInButton from './src/backend/GoogleSignInButton';
 import {
   sendFirebasePasswordReset,
@@ -25,9 +26,6 @@ export default function CloudOnlyApp() {
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
   const [confirmPassword,setConfirmPassword] = useState('');
-  const [newPassword,setNewPassword] = useState('');
-  const [passwordRecovery,setPasswordRecovery] = useState(false);
-  const [authProvider,setAuthProvider] = useState<'supabase'|'firebase'>('supabase');
   const [authMode,setAuthMode] = useState<'signin'|'signup'>('signin');
   const [authBusy,setAuthBusy] = useState(false);
   const [prompts,setPrompts] = useState<CloudPrompt[]>([]);
@@ -57,33 +55,17 @@ export default function CloudOnlyApp() {
   }, []);
 
   useEffect(() => {
-    const supabase = getSupabase();
     let active = true;
-    const handleUrl = async (url:string | null) => {
-      if (!url) return;
-      try {
-        const parsed = new URL(url);
-        const code = parsed.searchParams.get('code');
-        if (code) {
-          const {error} = await supabase.auth.exchangeCodeForSession(code);
-          if (error) throw error;
-        }
-      } catch (error) { Alert.alert('Sign-in link error',error instanceof Error?error.message:String(error)); }
+    const refreshSession = async () => {
+      try { const current = await getCurrentSession(); if (active) setSession(current); }
+      catch (error) { if (active) Alert.alert('Account setup incomplete', error instanceof Error ? error.message : String(error)); }
     };
-    void supabase.auth.getSession().then(({data}) => {
-      if(active) setSession((current: any) => data.session || (current?.provider === 'firebase' ? current : null));
+    void refreshSession();
+    const unsubscribe = subscribeToFirebaseAuth(user => {
+      if (!user) { setSession(null); return; }
+      void refreshSession();
     });
-    const unsubscribeFirebase = subscribeToFirebaseAuth(user => {
-      if (user) setSession({ user: { id: user.uid, email: user.email }, provider: 'firebase' });
-      else setSession((current: any) => current?.provider === 'firebase' ? null : current);
-    });
-    void Linking.getInitialURL().then(handleUrl);
-    const linkSubscription = Linking.addEventListener('url',event => { void handleUrl(event.url); });
-    const {data:{subscription}} = supabase.auth.onAuthStateChange((event,next) => {
-      setSession((current: any) => next || (current?.provider === 'firebase' ? current : null));
-      if(event==='PASSWORD_RECOVERY') setPasswordRecovery(true);
-    });
-    return () => { active = false; unsubscribeFirebase(); linkSubscription.remove(); subscription.unsubscribe(); };
+    return () => { active = false; unsubscribe(); };
   }, []);
 
   useEffect(() => {
@@ -115,60 +97,19 @@ export default function CloudOnlyApp() {
     if (authMode==='signup' && password!==confirmPassword) return Alert.alert('Password mismatch','Your passwords do not match.');
     setAuthBusy(true);
     try {
-      if(authProvider==='firebase') {
-        if(authMode==='signup') {
-          await signUpWithFirebasePassword(email,password);
-          Alert.alert('Account created','Your Firebase account is ready. Check your email to verify your address.');
-        } else {
-          await signInWithFirebasePassword(email,password);
-        }
-      } else if(authMode==='signup') {
-        const {data,error}=await getSupabase().auth.signUp({email:email.trim(),password,options:{emailRedirectTo:'oryn-craft://auth/callback'}});
-        if(error) throw error;
-        if(!data.session) Alert.alert('Confirm your email','Supabase sent you an email confirmation link. Open it on this device, then sign in.');
-      } else {
-        const {error}=await getSupabase().auth.signInWithPassword({email:email.trim(),password});
-        if(error) throw error;
-      }
+      if (authMode==='signup') {
+        await signUpWithFirebasePassword(email,password);
+        Alert.alert('Account created','Firebase sent an email verification link. Verify your email before using your cloud account.');
+      } else await signInWithFirebasePassword(email,password);
     } catch(error) {
       Alert.alert(authMode==='signup'?'Sign-up failed':'Sign-in failed',error instanceof Error?error.message:String(error));
     } finally { setAuthBusy(false); }
   }
-  async function sendSupabaseMagicLink() {
-    if(!email.trim()) return Alert.alert('Email required','Enter your email address first.');
-    setAuthBusy(true);
-    try {
-      const {error}=await getSupabase().auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:'oryn-craft://auth/callback',shouldCreateUser:false}});
-      if(error) throw error;
-      Alert.alert('Check your email','Your Supabase sign-in link has been sent.');
-    } catch(error) { Alert.alert('Could not send link',error instanceof Error?error.message:String(error)); }
-    finally { setAuthBusy(false); }
-  }
   async function resetPassword() {
     if(!email.trim()) return Alert.alert('Email required','Enter your email address first.');
     setAuthBusy(true);
-    try {
-      if(authProvider==='firebase') {
-        await sendFirebasePasswordReset(email);
-        Alert.alert('Password reset email sent','Firebase has sent a password reset link to your email.');
-      } else {
-        const {error}=await getSupabase().auth.resetPasswordForEmail(email.trim(),{redirectTo:'oryn-craft://auth/callback'});
-        if(error) throw error;
-        Alert.alert('Check your email','Supabase sent a password reset link.');
-      }
-    } catch(error) { Alert.alert('Password reset failed',error instanceof Error?error.message:String(error)); }
-    finally { setAuthBusy(false); }
-  }
-  async function updateSupabasePassword() {
-    if(newPassword.length<8) return Alert.alert('Password too short','Use at least 8 characters.');
-    setAuthBusy(true);
-    try {
-      const {error}=await getSupabase().auth.updateUser({password:newPassword});
-      if(error) throw error;
-      setPasswordRecovery(false);
-      setNewPassword('');
-      Alert.alert('Password updated','Your Supabase password has been changed.');
-    } catch(error) { Alert.alert('Password update failed',error instanceof Error?error.message:String(error)); }
+    try { await sendFirebasePasswordReset(email.trim()); Alert.alert('Password reset email sent','Firebase has sent a password reset link to your email.'); }
+    catch(error) { Alert.alert('Password reset failed',error instanceof Error?error.message:String(error)); }
     finally { setAuthBusy(false); }
   }
   async function signOut() { await signOutFromBothAuthProviders(); clearEditor(); }
@@ -281,9 +222,8 @@ export default function CloudOnlyApp() {
     catch(error) { Alert.alert('Update failed',String(error)); }
   }
 
-  if(passwordRecovery) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.authCard}><Text style={st.heading}>Choose a new Supabase password</Text><Text style={st.copy}>Your recovery link is verified. Set a new password to finish.</Text><Text style={st.label}>NEW PASSWORD</Text><TextInput value={newPassword} onChangeText={setNewPassword} secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor={palette.muted} style={st.input}/><Pressable disabled={authBusy} onPress={updateSupabasePassword} style={st.primary}><Text style={st.primaryText}>{authBusy?'Updating…':'Update password'}</Text></Pressable></View></SafeAreaView>;
 
-  if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.brand}><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>CLOUD CREATOR WORKSPACE</Text></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom:32}}><View style={st.authCard}><Text style={st.heading}>Your prompts. Everywhere.</Text><Text style={st.copy}>{authProvider==='firebase'?'Firebase manages this account. Supabase uses its Firebase third-party token for cloud data access.':'Supabase manages this email account and its session. Google sign-in is handled by Firebase.'}</Text><GoogleSignInButton variant="dark" onError={error=>Alert.alert('Google sign-in failed',error.message)} style={{marginBottom:12}}/><Text style={[st.label,{textAlign:'center'}]}>OR USE EMAIL & PASSWORD</Text><View style={st.row}><Pressable onPress={()=>setAuthProvider('supabase')} style={[st.secondary,{flex:1,borderColor:authProvider==='supabase'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Supabase</Text></Pressable><Pressable onPress={()=>setAuthProvider('firebase')} style={[st.secondary,{flex:1,borderColor:authProvider==='firebase'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Firebase</Text></Pressable></View><View style={[st.row,{marginTop:10}]}><Pressable onPress={()=>setAuthMode('signin')} style={[st.secondary,{flex:1,borderColor:authMode==='signin'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Sign In</Text></Pressable><Pressable onPress={()=>setAuthMode('signup')} style={[st.secondary,{flex:1,borderColor:authMode==='signup'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Sign Up</Text></Pressable></View><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Text style={st.label}>PASSWORD</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor={palette.muted} style={st.input}/>{authMode==='signup'?<><Text style={st.label}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" placeholder="Repeat password" placeholderTextColor={palette.muted} style={st.input}/></>:null}<Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Please wait…':authMode==='signup'?'Create account':'Sign in'}</Text></Pressable>{authMode==='signin'?<Pressable disabled={authBusy} onPress={resetPassword}><Text style={st.link}>Forgot password?</Text></Pressable>:null}{authMode==='signin'&&authProvider==='supabase'?<Pressable disabled={authBusy} onPress={sendSupabaseMagicLink} style={{marginTop:12}}><Text style={st.link}>Or email me a sign-in link</Text></Pressable>:null}</View></ScrollView></SafeAreaView>;
+  if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.brand}><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>CLOUD CREATOR WORKSPACE</Text></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingBottom:32}}><View style={st.authCard}><Text style={st.heading}>Your prompts. Everywhere.</Text><Text style={st.copy}>Firebase manages your account. Supabase provides your cloud database and media storage.</Text><GoogleSignInButton variant="dark" onError={error=>Alert.alert('Google sign-in failed',error.message)} style={{marginBottom:12}}/><Text style={[st.label,{textAlign:'center'}]}>OR USE EMAIL & PASSWORD</Text><View style={[st.row,{marginTop:10}]}><Pressable onPress={()=>setAuthMode('signin')} style={[st.secondary,{flex:1,borderColor:authMode==='signin'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Sign In</Text></Pressable><Pressable onPress={()=>setAuthMode('signup')} style={[st.secondary,{flex:1,borderColor:authMode==='signup'?palette.purple:palette.line}]}><Text style={st.secondaryText}>Sign Up</Text></Pressable></View><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Text style={st.label}>PASSWORD</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor={palette.muted} style={st.input}/>{authMode==='signup'?<><Text style={st.label}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" placeholder="Repeat password" placeholderTextColor={palette.muted} style={st.input}/></>:null}<Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Please wait…':authMode==='signup'?'Create account':'Sign in'}</Text></Pressable>{authMode==='signin'?<Pressable disabled={authBusy} onPress={resetPassword}><Text style={st.link}>Forgot password?</Text></Pressable>:null}</View></ScrollView></SafeAreaView>;
 
   return <SafeAreaView style={st.root}><StatusBar barStyle="light-content"/><View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>ONE CLOUD · WEB + ANDROID</Text></View><View style={st.row}><Pressable onPress={()=>setTab(value=>value==='library'?'community':'library')} style={st.secondary}><Text style={st.secondaryText}>{tab==='library'?'Community':'My Library'}</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View>
     <View style={st.content}>

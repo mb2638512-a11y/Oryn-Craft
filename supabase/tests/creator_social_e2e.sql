@@ -11,7 +11,7 @@ declare
   post_id uuid;
   private_post_id uuid;
   board_id uuid;
-  prompt_id uuid;
+  v_prompt_id uuid;
   published_post_id uuid;
   views bigint;
   copies bigint;
@@ -41,10 +41,10 @@ begin
   -- Cloud Prompt Library create/version/publish.
   insert into public.prompt_library(owner_id,title,prompt_body,category,tags,negative_prompt,attachments,collection)
     values(author_id,'E2E cloud prompt','Cloud prompt body','Testing',array['e2e'],'', '[]'::jsonb,'E2E')
-    returning id into prompt_id;
+    returning id into v_prompt_id;
   insert into public.prompt_library_versions(prompt_id,owner_id,title,prompt_body,category,tags,negative_prompt)
-    values(prompt_id,author_id,'E2E cloud prompt v1','Cloud prompt body','Testing',array['e2e'],'');
-  published_post_id := public.publish_library_prompt(prompt_id);
+    values(v_prompt_id,author_id,'E2E cloud prompt v1','Cloud prompt body','Testing',array['e2e'],'');
+  published_post_id := public.publish_library_prompt(v_prompt_id);
   if published_post_id is null then raise exception 'FAIL: cloud prompt publish did not return a post'; end if;
 
   -- Second Firebase identity.
@@ -63,10 +63,10 @@ begin
   if (select count(*) from public.creator_posts where id=private_post_id) <> 0 then
     raise exception 'FAIL: private post leaked to another account';
   end if;
-  if (select count(*) from public.prompt_library where id=prompt_id) <> 0 then
+  if (select count(*) from public.prompt_library where id=v_prompt_id) <> 0 then
     raise exception 'FAIL: private cloud prompt leaked to another account';
   end if;
-  if (select count(*) from public.prompt_library_versions where prompt_id=prompt_id) <> 0 then
+  if (select count(*) from public.prompt_library_versions where prompt_id=v_prompt_id) <> 0 then
     raise exception 'FAIL: private prompt version leaked to another account';
   end if;
 

@@ -92,6 +92,7 @@ export async function signInWithGoogleIdToken(idToken: string) {
 export async function signInWithFirebasePassword(email: string, password: string) {
   const result = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
   await ensureFirebaseSupabaseRole(result.user);
+  if (!result.user.emailVerified) throw new Error('Please verify your email address using the link we sent before signing in.');
   return result.user;
 }
 

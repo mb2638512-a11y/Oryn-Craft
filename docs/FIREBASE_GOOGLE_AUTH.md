@@ -1,19 +1,19 @@
 # ORYN Craft authentication: Firebase + Supabase
 
-ORYN Craft supports Firebase Authentication and Supabase Auth as separate identity providers on Web and Android.
+ORYN Craft uses Firebase Authentication as its only identity provider on Web and Android. Supabase is used only for Postgres, Storage, Realtime and Edge Functions.
 
 ## Provider behavior
 
 | Method | Firebase Auth | Supabase Auth |
 |---|---:|---:|
-| Email/password sign-up | Yes | Yes |
-| Email/password sign-in | Yes | Yes |
-| Email verification | Yes | Yes |
-| Password reset | Yes | Yes |
+| Email/password sign-up | Yes | No |
+| Email/password sign-in | Yes | No |
+| Email verification | Yes | No |
+| Password reset | Yes | No |
 | Google sign-in/sign-up | Yes — Firebase only | No |
 | Phone/SMS | No | No |
 
-Google sign-in is authenticated only by Firebase. The app does not exchange Google credentials with Supabase Auth and does not require the Supabase Google provider. For Firebase-authenticated users, the Supabase client forwards the Firebase ID token using Supabase Third-Party Auth so existing database, storage and realtime policies can authorize that identity. Supabase email/password users continue using their normal Supabase Auth session. Firebase and Supabase email/password accounts are independent and are not automatically synchronized.
+Google and email/password sign-in are authenticated only by Firebase. Supabase Auth methods are not used by the app. Firebase ID tokens are forwarded to Supabase through Third-Party Auth. Existing UUID-based creator records are preserved through a private Firebase-UID-to-profile-UUID mapping table.
 
 ## Firebase project setup
 
@@ -31,14 +31,15 @@ For Web, the app uses Firebase signInWithPopup with the Google provider configur
 
 ## Supabase setup
 
-Supabase Auth remains available independently for email/password users.
+Supabase Auth is not used by ORYN Craft clients. Supabase's Data API still uses Firebase Third-Party Auth.
 
 1. Keep Supabase Auth Email enabled.
 2. Do not enable/configure Google under Supabase Auth providers.
 3. In Supabase Dashboard → Authentication → Third-Party Auth, add Firebase and set the Firebase project ID to adnantahirorg.
-4. Ensure the Firebase UID is the identity expected by your RLS policies. Review existing policies before production rollout; policies that assume Supabase Auth users were provisioned by email may need adjustment.
-5. Configure Supabase Site URL and Redirect URLs for the production web origin and oryn-craft://auth/callback for Supabase email confirmation/recovery links.
-6. Configure SMTP for reliable production confirmation and password-reset delivery.
+4. Deploy the `firebase-set-role` Edge Function from `supabase/functions/firebase-set-role/index.ts` (it is deployed to the connected project). It verifies the Firebase ID token itself, so Supabase JWT verification is disabled only for this endpoint.
+5. In Supabase Dashboard → Edge Functions → Secrets, add `FIREBASE_SERVICE_ACCOUNT_JSON` with a newly generated Firebase Admin service-account JSON. Do not reuse a service-account key that has ever been pasted into chat or committed to a repository. Never put this key in Expo variables or GitHub.
+6. Apply migration `20261207180000_firebase_identity_mapping.sql` only after the Third-Party Auth integration and Edge Function secret are configured. It preserves UUID records and rewrites existing RLS policies to resolve Firebase UIDs through the private mapping.
+7. Configure Firebase authorized domains and the Google OAuth clients. Android OAuth needs the SHA-1 for the exact EAS signing keystore.
 
 ## Environment variables
 
@@ -53,12 +54,12 @@ The Firebase project ID is pinned in code to adnantahirorg. These are public cli
 
 ## Session and backend behavior
 
-- Firebase email/password and Google sign-in are managed by Firebase Auth.
-- Supabase email/password sign-in/sign-up is independent and remains managed by Supabase Auth.
-- When a Firebase user is signed in, the Supabase client sends that Firebase user's ID token as the third-party access token. This requires Firebase to be configured under Supabase Third-Party Auth.
-- When no Firebase user is active, Supabase JS uses its own Supabase Auth session.
-- Sign-out clears both providers.
-- Firebase password reset sends only a Firebase reset email. Supabase password reset sends only a Supabase reset email.
+- Firebase manages signup, sign-in, email verification, password reset, Google sign-in and sign-out.
+- The `firebase-set-role` Edge Function assigns the `role: authenticated` Firebase custom claim after verifying the caller's ID token with Firebase.
+- The Supabase client forwards Firebase ID tokens through the `accessToken` callback and does not persist a Supabase Auth session.
+- `get_or_create_app_user_id()` maps the Firebase UID to an existing internal UUID when a verified email matches a legacy Supabase user; otherwise it creates a new profile UUID.
+- RLS uses `current_app_user_id()` to preserve the existing UUID-based schema and creator content.
+- Email/password users must verify their email before the app exposes creator data. Google accounts use Firebase's verified provider identity.
 - No phone-number or SMS authentication is implemented.
 
 ## Verification checklist
@@ -72,7 +73,6 @@ Run:
 Test on Web and a native Android build:
 - Firebase email sign-up, verification, sign-in, reset and sign-out.
 - Firebase Google sign-in/sign-up and Supabase RLS-backed reads/writes using the Firebase third-party token.
-- Supabase email sign-up, confirmation, sign-in, reset and sign-out.
 - Existing prompt read/write, uploads, community and realtime features after each login type.
 
 Android Google OAuth requires the correct signing SHA-1 and must be tested in a native build. Web popup sign-in must be tested on the production authorized domain.

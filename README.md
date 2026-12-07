@@ -47,6 +47,7 @@ The project uses Expo SDK 56, React Native, TypeScript, Firebase JS SDK and Supa
 
 ## Architecture and release notes
 
+- [Landing and authentication UX architecture](docs/LANDING_AUTH_UX_ARCHITECTURE.md)
 - [Shared backend architecture](docs/BACKEND_ARCHITECTURE.md)
 - [Firebase-only migration and validation](docs/CLOUD_ONLY_MIGRATION.md)
 - [Supabase setup](docs/SUPABASE_SETUP.md)

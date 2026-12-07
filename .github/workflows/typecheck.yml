@@ -1,9 +1,9 @@
 name: CI
 on:
   push:
-    branches: [main, web, android, design/faymas-inspired-gallery]
+    branches: [main, web, android, design/faymas-inspired-gallery, fix/oryn-craft-unified-studio]
   pull_request:
-    branches: [main]
+    branches: [main, firebase-auth-provider-separation]
 
 concurrency:
   group: ci-${{ github.ref }}

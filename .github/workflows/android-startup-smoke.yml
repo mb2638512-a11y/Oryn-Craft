@@ -2,7 +2,7 @@ name: ORYN Craft Android startup smoke test
 
 on:
   push:
-    branches: [firebase-auth-provider-separation]
+    branches: [firebase-auth-provider-separation, fix/oryn-craft-unified-studio]
   workflow_dispatch:
 
 permissions:

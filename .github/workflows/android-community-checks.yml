@@ -2,7 +2,7 @@ name: Android and community checks
 
 on:
   push:
-    branches: [main, design/faymas-inspired-gallery]
+    branches: [main, design/faymas-inspired-gallery, fix/oryn-craft-unified-studio]
   pull_request:
 
 permissions:

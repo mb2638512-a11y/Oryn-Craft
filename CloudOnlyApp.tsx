@@ -7,6 +7,7 @@ import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
 import { deleteCreatorMedia, deleteCreatorPost, uploadCreatorMedia } from './src/backend/social';
 import AccountHub from './src/backend/AccountHub';
+import CreativeStudio from './src/creative/CreativeStudio';
 import { useTheme } from './src/theme/ThemeContext';
 import ThemeToggle from './src/theme/ThemeToggle';
 import { orynTheme, categoryColorFor } from './src/theme';
@@ -71,7 +72,7 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
   const [collection,setCollection] = useState('');
   const [attachments,setAttachments] = useState<CloudAttachment[]>([]);
   const [filter,setFilter] = useState<'all'|'draft'|'published'|'favorites'>('all');
-  const [tab,setTab] = useState<'library'|'community'>('library');
+  const [tab,setTab] = useState<'library'|'community'|'studio'>('library');
   const [query,setQuery] = useState('');
   const [uploading,setUploading] = useState(false);
   const [importing,setImporting] = useState(false);
@@ -280,6 +281,33 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
     catch(error) { Alert.alert('Update failed',String(error)); }
   }
 
+  async function saveStudioResult(studioTitle:string, studioPrompt:string, studioNegative:string, imageUri:string) {
+    if (!studioPrompt.trim()) return Alert.alert('Prompt required','Creative Studio se pehle ek prompt generate karo.');
+    setSaving(true);
+    try {
+      const media:CloudAttachment[] = [];
+      if (imageUri) {
+        const uploaded = await uploadCreatorMedia(imageUri, (studioTitle.trim() || 'studio-reference') + '.jpg', 'image/jpeg', 'studio-attachments');
+        media.push({path:uploaded.path,url:uploaded.url,public_id:uploaded.public_id,type:uploaded.type,name:uploaded.name,content_type:'image/jpeg',bytes:uploaded.bytes});
+      }
+      await saveCloudPrompt({
+        title:studioTitle.trim() || 'Creative Studio output',
+        prompt_body:studioPrompt,
+        category:'AI',
+        tags:['creative-studio'],
+        negative_prompt:studioNegative,
+        attachments:media,
+        collection:'Creative Studio',
+        is_favorite:false,
+      });
+      await refresh();
+      setTab('library');
+      Alert.alert('Saved to ORYN','Your Creative Studio result is now in your cloud library and will sync across Web and Android.');
+    } catch(error) {
+      Alert.alert('Could not save Studio result',error instanceof Error?error.message:String(error));
+    } finally { setSaving(false); }
+  }
+
 
   if (!session && embedded) return <SafeAreaView style={st.root}><StatusBar barStyle={dark ? 'light-content' : 'dark-content'} backgroundColor={palette.bg}/><View style={{flex:1,alignItems:'center',justifyContent:'center',gap:14,padding:24}}><ActivityIndicator color={orynTheme.cyan} size="large"/><Text style={{color:palette.muted,fontSize:9,fontWeight:'800',letterSpacing:1}}>OPENING YOUR WORKSPACE…</Text></View></SafeAreaView>;
 
@@ -342,9 +370,10 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
     </SafeAreaView>
   );
 
-  return <SafeAreaView style={st.root}><StatusBar barStyle={dark?"light-content":"dark-content"}/>{!embedded ? <View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>YOUR CREATIVE LIBRARY</Text></View><View style={st.row}><ThemeToggle compact/><Pressable onPress={()=>setTab(value=>value==='library'?'community':'library')} style={st.secondary}><Text style={st.secondaryText}>{tab==='library'?'Community':'My Library'}</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View> : null}
+  return <SafeAreaView style={st.root}><StatusBar barStyle={dark?"light-content":"dark-content"}/>{!embedded ? <View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>YOUR CREATIVE LIBRARY</Text></View><View style={st.row}><ThemeToggle compact/><Pressable onPress={()=>setTab('library')} style={[st.secondary,tab==='library'&&st.chipOn]}><Text style={st.secondaryText}>Library</Text></Pressable><Pressable onPress={()=>setTab('community')} style={[st.secondary,tab==='community'&&st.chipOn]}><Text style={st.secondaryText}>Community</Text></Pressable><Pressable onPress={()=>setTab('studio')} style={[st.secondary,tab==='studio'&&st.chipOn]}><Text style={st.secondaryText}>Studio</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View> : null}
+    {embedded ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[st.row,{paddingHorizontal:14,paddingVertical:8}]}><Pressable onPress={()=>setTab('library')} style={[st.secondary,tab==='library'&&st.chipOn]}><Text style={st.secondaryText}>My Library</Text></Pressable><Pressable onPress={()=>setTab('community')} style={[st.secondary,tab==='community'&&st.chipOn]}><Text style={st.secondaryText}>Community</Text></Pressable><Pressable onPress={()=>setTab('studio')} style={[st.secondary,tab==='studio'&&st.chipOn]}><Text style={st.secondaryText}>Creative Studio</Text></Pressable></ScrollView> : null}
     <View style={st.content}>
-      {tab==='community' ? <AccountHub dark={dark} localPrompts={[]} onMessage={(message,kind)=>{if(kind==='error')Alert.alert('Community',message);else Alert.alert('ORYN Craft',message);}} /> : editorOpen ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
+      {tab==='studio' ? <CreativeStudio onClose={()=>setTab('library')} onSave={(studioTitle,studioPrompt,studioNegative,imageUri)=>{void saveStudioResult(studioTitle,studioPrompt,studioNegative,imageUri);}} /> : tab==='community' ? <AccountHub dark={dark} localPrompts={[]} onMessage={(message,kind)=>{if(kind==='error')Alert.alert('Community',message);else Alert.alert('ORYN Craft',message);}} /> : editorOpen ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
         <ScrollView keyboardShouldPersistTaps="handled">
           <View style={st.row}><Text style={st.heading}>{editing?'Edit cloud prompt':'Create prompt'}</Text><Pressable onPress={clearEditor}><Text style={st.link}>Close</Text></Pressable></View>
           <Text style={st.label}>TITLE</Text><TextInput value={title} onChangeText={setTitle} placeholder="Prompt title" placeholderTextColor={palette.muted} style={st.input}/>

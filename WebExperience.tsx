@@ -1,6 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +12,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { getCurrentSession } from './src/backend/auth';
 import GoogleSignInButton from './src/backend/GoogleSignInButton';
@@ -46,6 +50,11 @@ const brandLogo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"
  * This redesign changes presentation only — auth providers, backend
  * configuration and session handling are preserved exactly.
  */
+
+const prefersReducedMotion =
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 type Section = 'workspace' | 'discover' | 'profile';
 type NoticeTone = 'success' | 'error';
@@ -117,6 +126,30 @@ export default function WebExperience() {
   const { dark } = useTheme();
   const s = useWebStyles();
   const t = dark ? orynTheme : orynLightTheme;
+  const parallaxY = useRef(new Animated.Value(0)).current;
+  const floatVal = useRef(new Animated.Value(0)).current;
+  const glowVal = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (prefersReducedMotion) { floatVal.setValue(0.5); glowVal.setValue(0.5); return; }
+    const floatAnim = Animated.loop(Animated.sequence([
+      Animated.timing(floatVal, { toValue: 1, duration: 3800, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+      Animated.timing(floatVal, { toValue: 0, duration: 3800, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+    ]));
+    floatAnim.start();
+    const glowAnim = Animated.loop(Animated.sequence([
+      Animated.timing(glowVal, { toValue: 1, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+      Animated.timing(glowVal, { toValue: 0, duration: 2600, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
+    ]));
+    glowAnim.start();
+    return () => { floatAnim.stop(); glowAnim.stop(); };
+  }, [floatVal, glowVal]);
+  const floatAY = floatVal.interpolate({ inputRange: [0, 1], outputRange: [-14, 14] });
+  const floatAX = floatVal.interpolate({ inputRange: [0, 1], outputRange: [10, -10] });
+  const floatBY = floatVal.interpolate({ inputRange: [0, 1], outputRange: [12, -12] });
+  const floatBX = floatVal.interpolate({ inputRange: [0, 1], outputRange: [-8, 8] });
+  const auraOneY = Animated.add(floatAY, parallaxY.interpolate({ inputRange: [0, 700], outputRange: [0, 130], extrapolate: 'clamp' }));
+  const auraTwoY = Animated.add(floatBY, parallaxY.interpolate({ inputRange: [0, 700], outputRange: [0, -80], extrapolate: 'clamp' }));
+  const ctaGlowOpacity = glowVal.interpolate({ inputRange: [0, 1], outputRange: [0.1, 0.24] });
   const mobile = width < 760;
   const compact = width >= 760 && width < 1120;
   const stacked = width < 1024;
@@ -288,8 +321,8 @@ export default function WebExperience() {
 
         {authPage ? (
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.authPage, stacked && s.authPageMobile]}>
-            <View style={s.authAuraOne} />
-            <View style={s.authAuraTwo} />
+            <Animated.View style={[s.authAuraOne, { transform: [{ translateY: floatAY }] }]} />
+            <Animated.View style={[s.authAuraTwo, { transform: [{ translateY: floatBY }] }]} />
             <View style={[s.authStory, stacked && s.authStoryMobile]}>
               <Brand compact={mobile} />
               <View style={s.signalPill}>
@@ -423,11 +456,11 @@ export default function WebExperience() {
             </View>
           </ScrollView>
         ) : (
-          <ScrollView contentContainerStyle={s.landing} showsVerticalScrollIndicator={false}>
+          <ScrollView contentContainerStyle={s.landing} showsVerticalScrollIndicator={false} onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: parallaxY } } }], { useNativeDriver: false })} scrollEventThrottle={16}>
             {/* Hero + live demo */}
             <View style={[s.hero, mobile && s.heroMobile]}>
-              <View style={s.auraOne} />
-              <View style={s.auraTwo} />
+              <Animated.View style={[s.auraOne, { transform: [{ translateY: auraOneY }, { translateX: floatAX }] }]} />
+              <Animated.View style={[s.auraTwo, { transform: [{ translateY: auraTwoY }, { translateX: floatBX }] }]} />
               <View style={[s.heroRow, stacked && s.heroRowMobile]}>
                 <View style={s.heroCopy}>
                   <View style={s.signalPill}>
@@ -457,37 +490,47 @@ export default function WebExperience() {
                 </View>
 
                 <View nativeID="oryn-demo" style={[s.demoWrap, stacked && s.demoWrapStacked]}>
-                  <LiveDemo onSignIn={() => openPublicPage(true)} />
+                  <OrbitRings />
+                  <TiltCard maxTilt={4}>
+                    <LiveDemo onSignIn={() => openPublicPage(true)} />
+                  </TiltCard>
                 </View>
               </View>
             </View>
 
+            <KeywordMarquee />
+
             {/* Features */}
             <View nativeID="oryn-features" style={[s.section, mobile && s.sectionMobile]}>
-              <Text style={s.sectionKicker}>BUILT AROUND YOUR CREATIVE FLOW</Text>
-              <Text style={[s.sectionTitle, mobile && s.sectionTitleMobile]}>Everything in its right place.</Text>
-              <Text style={s.sectionIntro}>The same library, the same account, the same design system — on web and Android.</Text>
+              <Reveal style={{ width: '100%', alignItems: 'center' }}>
+                <Text style={s.sectionKicker}>BUILT AROUND YOUR CREATIVE FLOW</Text>
+                <Text style={[s.sectionTitle, mobile && s.sectionTitleMobile]}>Everything in its right place.</Text>
+                <Text style={s.sectionIntro}>The same library, the same account, the same design system — on web and Android.</Text>
+              </Reveal>
               <View style={[s.features, stacked && s.featuresMobile]}>
-                <FeatureCard number="01" icon="✦" color={t.violet2} title="A library that stays useful" body="Save prompts with categories, tags, collections, favourites and version history. Search everything from one command bar." />
-                <FeatureCard number="02" icon="⌁" color={t.cyan} title="Cloud mind" body="One living workspace across web and Android. Draft privately, attach references and continue exactly where you left off." />
-                <FeatureCard number="03" icon="◌" color={t.green} title="Share on your terms" body="Keep work private while it is forming, then publish selected pieces to the creator community whenever you choose." />
+                <FeatureCard delay={0} number="01" icon="✦" color={t.violet2} title="A library that stays useful" body="Save prompts with categories, tags, collections, favourites and version history. Search everything from one command bar." />
+                <FeatureCard delay={120} number="02" icon="⌁" color={t.cyan} title="Cloud mind" body="One living workspace across web and Android. Draft privately, attach references and continue exactly where you left off." />
+                <FeatureCard delay={240} number="03" icon="◌" color={t.green} title="Share on your terms" body="Keep work private while it is forming, then publish selected pieces to the creator community whenever you choose." />
               </View>
             </View>
 
             {/* Workflow */}
             <View nativeID="oryn-workflow" style={[s.sectionAlt, mobile && s.sectionAltMobile]}>
-              <Text style={s.sectionKicker}>ONE SIMPLE CREATIVE FLOW</Text>
-              <Text style={[s.sectionTitle, mobile && s.sectionTitleMobile]}>From spark to signal.</Text>
+              <Reveal style={{ width: '100%', alignItems: 'center' }}>
+                <Text style={s.sectionKicker}>ONE SIMPLE CREATIVE FLOW</Text>
+                <Text style={[s.sectionTitle, mobile && s.sectionTitleMobile]}>From spark to signal.</Text>
+              </Reveal>
               <View style={[s.workflow, stacked && s.workflowMobile]}>
-                <FlowStep number="01" title="Capture" body="Save the thought before it disappears." />
-                <FlowStep number="02" title="Organise" body="Use tags, categories and collections." />
-                <FlowStep number="03" title="Create" body="Build on your strongest directions." />
-                <FlowStep number="04" title="Share" body="Publish only when the work is ready." />
+                <FlowStep delay={0} number="01" title="Capture" body="Save the thought before it disappears." />
+                <FlowStep delay={90} number="02" title="Organise" body="Use tags, categories and collections." />
+                <FlowStep delay={180} number="03" title="Create" body="Build on your strongest directions." />
+                <FlowStep delay={270} number="04" title="Share" body="Publish only when the work is ready." />
               </View>
             </View>
 
             {/* Devices */}
             <View style={[s.section, mobile && s.sectionMobile]}>
+              <Reveal style={{ width: '100%', maxWidth: 1180 }}>
               <View style={[s.devicePanel, mobile && s.devicePanelMobile]}>
                 <View style={s.deviceCopy}>
                   <Text style={s.sectionKicker}>ONE ACCOUNT · EVERY DEVICE</Text>
@@ -509,19 +552,22 @@ export default function WebExperience() {
                   </View>
                 </View>
               </View>
+              </Reveal>
             </View>
 
             {/* CTA */}
             <View style={[s.section, mobile && s.sectionMobile]}>
-              <View style={s.ctaPanel}>
-                <View style={s.ctaAura} />
+              <Reveal style={{ width: '100%', maxWidth: 1180 }}>
+              <TiltCard style={s.ctaPanel} maxTilt={4}>
+                <Animated.View style={[s.ctaAura, { opacity: ctaGlowOpacity }]} />
                 <Text style={s.cardKicker}>YOUR NEXT GOOD IDEA NEEDS A HOME</Text>
                 <Text style={[s.ctaTitle, mobile && s.ctaTitleMobile]}>Start with one prompt. Build from there.</Text>
                 <Text style={s.ctaCopy}>Create your free ORYN space and keep your creative work close — on every device.</Text>
                 <Pressable onPress={() => openPublicPage(true)} style={({ pressed }) => [s.primaryButton, s.heroButton, pressed && s.pressed]}>
                   <Text style={s.primaryText}>Get started for free  →</Text>
                 </Pressable>
-              </View>
+              </TiltCard>
+              </Reveal>
             </View>
 
             <View style={s.footer}>
@@ -641,11 +687,13 @@ export default function WebExperience() {
         ) : null}
 
         <View style={s.appContent}>
-          {section === 'workspace' ? (
-            <CloudOnlyApp embedded />
-          ) : (
-            <AccountHub dark={dark} localPrompts={[]} openProfile={section === 'profile'} />
-          )}
+          <FadeIn resetKey={section}>
+            {section === 'workspace' ? (
+              <CloudOnlyApp embedded />
+            ) : (
+              <AccountHub dark={dark} localPrompts={[]} openProfile={section === 'profile'} />
+            )}
+          </FadeIn>
         </View>
 
         {mobile ? (
@@ -698,26 +746,168 @@ function FeatureRow({ icon, title, copy, color }: { icon: string; title: string;
   );
 }
 
-function FeatureCard({ number, icon, color, title, body }: { number: string; icon: string; color: string; title: string; body: string }) {
-  const s = useWebStyles();
+function TiltCard({ children, style, maxTilt = 7 }: { children: ReactNode; style?: StyleProp<ViewStyle>; maxTilt?: number }) {
+  const { width } = useWindowDimensions();
+  const rotateX = useRef(new Animated.Value(0)).current;
+  const rotateY = useRef(new Animated.Value(0)).current;
+  const scale = useRef(new Animated.Value(1)).current;
+  const sizeRef = useRef({ w: 0, h: 0 });
+  const canTilt = width >= 1024 && !prefersReducedMotion;
+  function handleMove(event: any) {
+    if (!canTilt) return;
+    const nativeEvent = event?.nativeEvent || {};
+    const w = sizeRef.current.w || 1;
+    const h = sizeRef.current.h || 1;
+    const x = typeof nativeEvent.offsetX === 'number' ? nativeEvent.offsetX : (nativeEvent.locationX ?? w / 2);
+    const y = typeof nativeEvent.offsetY === 'number' ? nativeEvent.offsetY : (nativeEvent.locationY ?? h / 2);
+    Animated.spring(rotateY, { toValue: (x / w - 0.5) * 2 * maxTilt, useNativeDriver: false }).start();
+    Animated.spring(rotateX, { toValue: (0.5 - y / h) * maxTilt * 0.8, useNativeDriver: false }).start();
+  }
+  function handleEnter() {
+    if (canTilt) Animated.spring(scale, { toValue: 1.015, useNativeDriver: false }).start();
+  }
+  function handleLeave() {
+    Animated.spring(rotateX, { toValue: 0, useNativeDriver: false }).start();
+    Animated.spring(rotateY, { toValue: 0, useNativeDriver: false }).start();
+    Animated.spring(scale, { toValue: 1, useNativeDriver: false }).start();
+  }
   return (
-    <View style={s.featureCard}>
-      <Text style={s.featureNumber}>{number}</Text>
-      <View style={[s.featureCardIcon, { borderColor: color }]}><Text style={[s.featureCardGlyph, { color }]}>{icon}</Text></View>
-      <Text style={s.featureCardTitle}>{title}</Text>
-      <Text style={s.featureCardBody}>{body}</Text>
+    <Animated.View
+      onLayout={(event) => { sizeRef.current = { w: event.nativeEvent.layout.width, h: event.nativeEvent.layout.height }; }}
+      {...(canTilt ? ({ onPointerMove: handleMove, onPointerEnter: handleEnter, onPointerLeave: handleLeave } as any) : {})}
+      style={[style, { transform: [{ perspective: 1000 }, { rotateX: rotateX.interpolate({ inputRange: [-10, 10], outputRange: ['-10deg', '10deg'], extrapolate: 'clamp' }) }, { rotateY: rotateY.interpolate({ inputRange: [-12, 12], outputRange: ['-12deg', '12deg'], extrapolate: 'clamp' }) }, { scale }] }]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+function Reveal({ children, delay = 0, style }: { children: ReactNode; delay?: number; style?: StyleProp<ViewStyle> }) {
+  const progress = useRef(new Animated.Value(prefersReducedMotion ? 1 : 0)).current;
+  const revealId = useRef(`reveal-${Math.random().toString(36).slice(2, 9)}`).current;
+  useEffect(() => {
+    if (prefersReducedMotion) { progress.setValue(1); return; }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let observer: any;
+    function start() {
+      Animated.timing(progress, { toValue: 1, duration: 700, delay, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+    }
+    const ObserverCtor = typeof window !== 'undefined' ? (window as any).IntersectionObserver : undefined;
+    const el = typeof document !== 'undefined' ? document.getElementById(revealId) : null;
+    if (ObserverCtor && el) {
+      observer = new ObserverCtor((entries: any[]) => {
+        if (entries.some((entry) => entry.isIntersecting)) { start(); observer.disconnect(); }
+      }, { threshold: 0.12, rootMargin: '0px 0px -40px 0px' });
+      observer.observe(el);
+    } else {
+      timer = setTimeout(start, 200 + delay);
+    }
+    return () => { if (timer) clearTimeout(timer); if (observer) observer.disconnect(); };
+  }, [delay, progress, revealId]);
+  const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [28, 0] });
+  return (
+    <Animated.View nativeID={revealId} style={[style, { opacity: progress, transform: [{ translateY }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+function OrbitRings() {
+  const s = useWebStyles();
+  const { dark } = useTheme();
+  const t = dark ? orynTheme : orynLightTheme;
+  const rotate = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (prefersReducedMotion) { rotate.setValue(0.25); return; }
+    const anim = Animated.loop(Animated.timing(rotate, { toValue: 1, duration: 48000, easing: Easing.linear, useNativeDriver: false }));
+    anim.start();
+    return () => anim.stop();
+  }, [rotate]);
+  const rotation = rotate.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
+  return (
+    <View pointerEvents="none" style={s.orbitRings}>
+      <Animated.View style={[s.orbitRing, { transform: [{ rotate: rotation }] }]}>
+        <View style={[s.orbitDot, { backgroundColor: t.cyan }]} />
+      </Animated.View>
+      <View style={s.orbitRingStatic} />
     </View>
   );
 }
 
-function FlowStep({ number, title, body }: { number: string; title: string; body: string }) {
+function KeywordMarquee() {
+  const s = useWebStyles();
+  const [halfWidth, setHalfWidth] = useState(0);
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (prefersReducedMotion || halfWidth <= 0) return;
+    x.setValue(0);
+    const anim = Animated.loop(Animated.timing(x, { toValue: -halfWidth, duration: Math.max(12000, halfWidth * 28), easing: Easing.linear, useNativeDriver: false }));
+    anim.start();
+    return () => anim.stop();
+  }, [halfWidth, x]);
+  const words = ['PROMPT LIBRARY', 'COLLECTIONS', 'PRIVATE DRAFTS', 'CREATOR COMMUNITY', 'CLOUD SYNC', 'WEB + ANDROID', 'FAVOURITES', 'PUBLISH ON YOUR TERMS'];
+  function row(key: string) {
+    return (
+      <View key={key} style={s.marqueeRow}>
+        {words.map((word) => (
+          <View key={`${key}-${word}`} style={s.marqueeItem}>
+            <Text style={s.marqueeDot}>✦</Text>
+            <Text style={s.marqueeText}>{word}</Text>
+          </View>
+        ))}
+      </View>
+    );
+  }
+  return (
+    <View style={s.marqueeWrap}>
+      <Animated.View
+        style={[s.marqueeTrack, { transform: [{ translateX: x }] }]}
+        onLayout={(event) => {
+          const w = event.nativeEvent.layout.width;
+          if (w > 0 && Math.abs(w / 2 - halfWidth) > 1) setHalfWidth(w / 2);
+        }}
+      >
+        {row('a')}
+        {row('b')}
+      </Animated.View>
+    </View>
+  );
+}
+
+function FadeIn({ children, resetKey }: { children: ReactNode; resetKey: string }) {
+  const opacity = useRef(new Animated.Value(prefersReducedMotion ? 1 : 0)).current;
+  useEffect(() => {
+    if (prefersReducedMotion) { opacity.setValue(1); return; }
+    opacity.setValue(0);
+    Animated.timing(opacity, { toValue: 1, duration: 350, useNativeDriver: false }).start();
+  }, [opacity, resetKey]);
+  return <Animated.View style={{ flex: 1, opacity }}>{children}</Animated.View>;
+}
+
+function FeatureCard({ number, icon, color, title, body, delay = 0 }: { number: string; icon: string; color: string; title: string; body: string; delay?: number }) {
   const s = useWebStyles();
   return (
-    <View style={s.flowStep}>
-      <Text style={s.flowNumber}>{number}</Text>
-      <Text style={s.flowTitle}>{title}</Text>
-      <Text style={s.flowBody}>{body}</Text>
-    </View>
+    <Reveal delay={delay} style={{ flex: 1 }}>
+      <TiltCard style={s.featureCard} maxTilt={8}>
+        <Text style={s.featureNumber}>{number}</Text>
+        <View style={[s.featureCardIcon, { borderColor: color }]}><Text style={[s.featureCardGlyph, { color }]}>{icon}</Text></View>
+        <Text style={s.featureCardTitle}>{title}</Text>
+        <Text style={s.featureCardBody}>{body}</Text>
+      </TiltCard>
+    </Reveal>
+  );
+}
+
+function FlowStep({ number, title, body, delay = 0 }: { number: string; title: string; body: string; delay?: number }) {
+  const s = useWebStyles();
+  return (
+    <Reveal delay={delay} style={{ flex: 1 }}>
+      <View style={s.flowStep}>
+        <Text style={s.flowNumber}>{number}</Text>
+        <Text style={s.flowTitle}>{title}</Text>
+        <Text style={s.flowBody}>{body}</Text>
+      </View>
+    </Reveal>
   );
 }
 
@@ -834,10 +1024,10 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
       </View>
 
       <View style={s.demoMetrics}>
-        <DemoMetric value={String(prompts.length).padStart(2, '0')} label="IDEAS" color={t.cyan} icon="⌘" />
-        <DemoMetric value={String(drafts).padStart(2, '0')} label="DRAFTS" color={t.violet2} icon="◇" />
-        <DemoMetric value={String(published).padStart(2, '0')} label="PUBLISHED" color={t.green} icon="↗" />
-        <DemoMetric value={String(favourites).padStart(2, '0')} label="FAVOURITES" color={t.coral} icon="☆" />
+        <DemoMetric value={prompts.length} label="IDEAS" color={t.cyan} icon="⌘" />
+        <DemoMetric value={drafts} label="DRAFTS" color={t.violet2} icon="◇" />
+        <DemoMetric value={published} label="PUBLISHED" color={t.green} icon="↗" />
+        <DemoMetric value={favourites} label="FAVOURITES" color={t.coral} icon="☆" />
       </View>
 
       <View style={s.searchBox}>
@@ -979,15 +1169,24 @@ function LiveDemo({ onSignIn }: { onSignIn: () => void }) {
   );
 }
 
-function DemoMetric({ value, label, color, icon }: { value: string; label: string; color: string; icon: string }) {
+function DemoMetric({ value, label, color, icon }: { value: number; label: string; color: string; icon: string }) {
   const s = useWebStyles();
+  const anim = useRef(new Animated.Value(prefersReducedMotion ? value : 0)).current;
+  const [display, setDisplay] = useState(prefersReducedMotion ? value : 0);
+  useEffect(() => {
+    if (prefersReducedMotion) { setDisplay(value); return; }
+    const listenerId = anim.addListener(({ value: animatedValue }) => setDisplay(Math.round(animatedValue)));
+    const animation = Animated.timing(anim, { toValue: value, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: false });
+    animation.start();
+    return () => { anim.removeListener(listenerId); animation.stop(); };
+  }, [anim, value]);
   return (
     <View style={s.demoMetric}>
       <View style={s.demoMetricTop}>
         <Text style={[s.demoMetricIcon, { color }]}>{icon}</Text>
         <View style={[s.demoMetricSignal, { backgroundColor: color }]} />
       </View>
-      <Text style={s.demoMetricValue}>{value}</Text>
+      <Text style={s.demoMetricValue}>{String(display).padStart(2, '0')}</Text>
       <Text style={s.demoMetricLabel}>{label}</Text>
     </View>
   );
@@ -1059,8 +1258,18 @@ function makeStyles(t: OrynPalette) {
   trustItem: { color: t.muted, fontSize: 10, fontWeight: '700' },
 
   /* Live demo */
-  demoWrap: { flex: 1, minWidth: 0, width: '100%', maxWidth: 620 },
+  demoWrap: { flex: 1, minWidth: 0, width: '100%', maxWidth: 620, position: 'relative' },
   demoWrapStacked: { maxWidth: 780, alignSelf: 'center' },
+  orbitRings: { position: 'absolute', width: 360, height: 360, top: -90, right: -70, zIndex: -1 },
+  orbitRing: { position: 'absolute', width: 360, height: 360, borderRadius: 180, borderWidth: 1, borderColor: t.violet + '30' },
+  orbitRingStatic: { position: 'absolute', width: 260, height: 260, borderRadius: 130, borderWidth: 1, borderColor: t.cyan + '24', top: 50, left: 50 },
+  orbitDot: { position: 'absolute', top: 6, left: '50%', marginLeft: -5, width: 10, height: 10, borderRadius: 5 },
+  marqueeWrap: { width: '100%', overflow: 'hidden', borderTopWidth: 1, borderBottomWidth: 1, borderColor: t.line, backgroundColor: t.surface, paddingVertical: 14 },
+  marqueeTrack: { flexDirection: 'row' },
+  marqueeRow: { flexDirection: 'row', alignItems: 'center' },
+  marqueeItem: { flexDirection: 'row', alignItems: 'center', gap: 10, marginRight: 36 },
+  marqueeText: { color: t.muted, fontSize: 10, fontWeight: '900', letterSpacing: 2 },
+  marqueeDot: { color: t.violet2, fontSize: 11, fontWeight: '900' },
   sectionMobile: { paddingHorizontal: 18, paddingVertical: 40 },
   sectionAltMobile: { paddingHorizontal: 18, paddingVertical: 40 },
   inputMobile: { fontSize: 16 },

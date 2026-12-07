@@ -2,7 +2,7 @@ name: ORYN Craft web build
 
 on:
   push:
-    branches: [web, testing, web-responsive, firebase-auth-provider-separation]
+    branches: [web, testing, web-responsive, firebase-auth-provider-separation, premium-landing-auth]
   workflow_dispatch:
 
 permissions:

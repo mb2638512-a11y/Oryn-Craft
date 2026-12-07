@@ -8,6 +8,16 @@ Installable APK builds of ORYN Craft for Android (10+, ARM64).
 
 Open the newest pre-release and download the `.apk` asset — that is always the latest build.
 
+A new pre-release APK is published automatically on every production merge, so the topmost release on the Releases page is always the newest build.
+
+### Current build — v1.0.7 (build 65)
+
+Direct APK download: https://github.com/mb2638512-a11y/Oryn-Craft/releases/download/oryn-v1.0.7-arm64-build-65/ORYN-Craft-v1.0.7-Android10plus-ARM64-65.apk
+
+Release page: https://github.com/mb2638512-a11y/Oryn-Craft/releases/tag/oryn-v1.0.7-arm64-build-65
+
+A new pre-release APK is published automatically on every production merge, so the topmost release on the Releases page is always the newest build.
+
 ### Latest verified build (direct artifact)
 
 - Build run: https://github.com/mb2638512-a11y/Oryn-Craft/actions/runs/47890526675

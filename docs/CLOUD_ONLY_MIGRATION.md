@@ -1,36 +1,35 @@
-# Cloud-only architecture
+# ORYN Craft — Firebase-only identity and cloud data
 
 ## Product behavior
 
-- Web and Android use the same Supabase Auth tenant and Postgres project.
-- Prompt drafts, edits, favorites, collections, versions and publication state live in Supabase.
-- Saving creates or updates a private cloud draft. Publishing calls `publish_library_prompt(uuid)` and creates or updates the corresponding public `creator_posts` row.
-- Prompt attachments upload to the shared Cloudinary service; durable media references are stored with the cloud prompt.
-- Realtime Postgres changes notify clients so the same signed-in library stays current on Web and Android.
-- Device-to-device P2P, Nearby Connections, QR pairing, AlterSend, Stream Labs and offline library sync are removed from the active app runtime and source modules.
+- Firebase Authentication is the only identity provider for Web and Android.
+- Supabase stores application data only: profiles, creator posts, cloud prompt drafts/versions, follows, likes, comments, boards, notifications and media metadata.
+- Firebase ID tokens are validated by Supabase Third-Party Auth.
+- A private Firebase UID → profile UUID mapping preserves existing UUID-based creator records.
+- Cloud prompt drafts, edits, favorites, collections, versions and publication state live in Supabase.
+- Prompt attachments use the shared Cloudflare media Worker; media provider credentials remain server-side.
+- Realtime Postgres changes keep the shared cloud library synchronized.
 
-## Current implementation
+## Applied backend changes
 
-- `App.tsx` now loads `CloudOnlyApp.tsx`.
-- Legacy SQLite prompts and drafts can be imported from the originating Web browser or Android device through the explicit one-time import action. The old local database is not deleted.
-- Supabase migration `cloud_only_prompt_library` has been applied to project `whdxuljzodbfeajmbfdt`.
-- The cloud library tables have RLS enabled. Anonymous table privileges and anonymous publish execution are revoked; authenticated users receive only the required table and RPC privileges.
-- The publish RPC is SECURITY INVOKER and checks `auth.uid()` and row ownership.
-- Prompt library changes are included in Supabase Realtime publication.
-- Native auth sessions use SecureStore; browser sessions use browser storage. This stores authentication tokens only, not the prompt library.
+- Firebase identity mapping migration applied.
+- App foreign keys were detached from `auth.users` and repointed to `public.profiles(id)`, preserving existing UUIDs and delete behavior. This is required because new Firebase-only users do not have Supabase Auth rows.
+- Creator analytics RPC wrappers now execute the private implementations with the required owner privileges; the private functions still validate current Firebase identity, post visibility and ownership.
+- `firebase-set-role` Edge Function v2 is deployed with a verified-email guard.
+- Cloudflare `oryn-craft-media` Worker is deployed with Firebase-only token validation and verified-email enforcement.
+- RLS policies use `public.current_app_user_id()` to resolve the Firebase UID to the internal UUID.
 
-## Remaining validation
+## Automated database test
 
-1. Confirm CI TypeScript validation and Android/Web bundle exports pass.
-2. Verify email magic-link redirect allow-list includes `oryn-craft://auth/callback` for Android and the deployed Web origin.
-3. Test a real signed-in account end-to-end: create draft, edit, attach image/video, publish, update and republish, delete, and verify cross-device realtime sync.
-4. Test the Android legacy import with a copy of a real existing database; ensure retries do not duplicate imported records and local files are uploaded before their records are imported.
-5. Remove now-unused P2P dependencies from package manifests and lockfile after the current CI checks are green.
-6. Sync the verified cloud-only app to `web`, `android`, and `testing` branches. Production release remains manual and requires explicit user instruction.
+`supabase/tests/creator_social_e2e.sql` runs transactionally and rolls back its synthetic records. It verifies new Firebase profile creation without an `auth.users` row, UID mapping, cloud prompt privacy/version/publish, public/private posts, follows, likes, comments, boards, notifications, block/unblock, analytics and self-follow protection.
 
-## Security
+## Remaining release validation
 
-- Never ship Supabase service-role/secret keys, Cloudinary API secrets, or Blomp credentials in client code.
-- Keep prompt and version rows owner-scoped with RLS.
-- Do not grant anonymous access to private prompt tables or the publish RPC.
-- Do not silently delete the legacy on-device database during migration.
+1. Verify real Google and email/password sign-in on Web and Android.
+2. Verify email verification and password reset on real inboxes.
+3. Confirm Android EAS SHA-1/SHA-256 fingerprints and Google OAuth client IDs.
+4. Test actual image/video upload, download and delete through the production Worker using a verified Firebase account.
+5. Test profile edits, creator publishing, following, comments, boards, notifications and Realtime across two real client sessions.
+6. Confirm production Pages build and route behavior.
+
+A successful database transaction or build does not substitute for real-device and live-provider testing.

@@ -27,6 +27,7 @@ jobs:
       - name: Install Expo web platform dependencies
         run: npx expo install react-dom react-native-web
       - name: Restore Expo SDK 56 SQLite WebAssembly asset
+        # Metro includes .wasm through metro.config.js
         run: |
           set -euo pipefail
           SQLITE_WEB_DIR=node_modules/expo-sqlite/web/wa-sqlite

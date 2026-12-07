@@ -14,6 +14,8 @@ import {
 } from './src/backend/firebaseAuth';
 import CloudOnlyApp from './CloudOnlyApp';
 import AccountHub from './src/backend/AccountHub';
+import { useTheme } from './src/theme/ThemeContext';
+import ThemeToggle from './src/theme/ThemeToggle';
 
 type Section = 'workspace' | 'discover' | 'profile';
 const purple = '#A98AF5';
@@ -23,6 +25,8 @@ const brandLogo = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"
 
 export default function WebExperience() {
   const { width } = useWindowDimensions();
+  const { dark } = useTheme();
+  const s = dark ? darkStyles : lightStyles;
   const mobile = width < 760;
   const compact = width >= 760 && width < 1120;
   const [session, setSession] = useState<any>(null);
@@ -109,7 +113,7 @@ export default function WebExperience() {
         <View style={s.headerActions}>
           {!mobile ? <Text style={s.headerNote}>One library. Every device.</Text> : null}
           <Pressable style={s.outlineButton} onPress={() => setAuthPage(true)}><Text style={s.outlineText}>Sign in</Text></Pressable>
-          <Pressable style={s.primaryButton} onPress={() => setAuthPage(true)}><Text style={s.primaryText}>Get started</Text></Pressable>
+          <ThemeToggle compact/><Pressable style={s.primaryButton} onPress={() => setAuthPage(true)}><Text style={s.primaryText}>Get started</Text></Pressable>
         </View>
       </View>
       {authPage ? <ScrollView contentContainerStyle={s.authPage}>
@@ -120,7 +124,7 @@ export default function WebExperience() {
           <View style={s.authPoints}><Text style={s.point}>✦  Private cloud drafts</Text><Text style={s.point}>✦  One account across devices</Text><Text style={s.point}>✦  Publish when you are ready</Text></View>
         </View>
         <View style={s.authCard}>
-          <Text style={s.cardKicker}>WELCOME TO ORYN</Text>
+          <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={s.cardKicker}>WELCOME TO ORYN</Text><ThemeToggle compact/></View>
           <Text style={s.cardTitle}>{authMode === 'signup' ? 'Create your account' : 'Sign in to your space'}</Text>
           <Text style={s.cardCopy}>Firebase manages your account. Supabase provides your cloud database, media storage and creator features.</Text>
           <GoogleSignInButton onError={error => setNotice(error.message)} style={s.fullButton}/>
@@ -185,7 +189,7 @@ export default function WebExperience() {
     {id:'profile',label:'My profile',icon:'◌'},
   ];
   return <View style={s.appShell}>
-    {mobile ? <View style={s.mobileTop}><Pressable style={s.brand} onPress={()=>setSection('workspace')}><View style={s.logoMark}><SvgXml xml={brandLogo} width={38} height={38}/></View><Text style={s.brandName}>ORYN CRAFT</Text></Pressable><Pressable onPress={()=>setMenuOpen(v=>!v)} style={s.menuButton}><Text style={s.menuGlyph}>{menuOpen?'×':'☰'}</Text></Pressable></View> : null}
+    {mobile ? <View style={s.mobileTop}><Pressable style={s.brand} onPress={()=>setSection('workspace')}><View style={s.logoMark}><SvgXml xml={brandLogo} width={38} height={38}/></View><Text style={s.brandName}>ORYN CRAFT</Text></Pressable><View style={{flexDirection:"row",alignItems:"center",gap:8}}><ThemeToggle compact/><Pressable onPress={()=>setMenuOpen(v=>!v)} style={s.menuButton}><Text style={s.menuGlyph}>{menuOpen?'×':'☰'}</Text></Pressable></View></View> : null}
     {mobile && menuOpen ? <View style={s.mobileMenu}>{items.map(item=><NavButton key={item.id} item={item} active={section===item.id} onPress={()=>{setSection(item.id);setMenuOpen(false)}} compact={false}/>)}<Pressable onPress={signOut} style={s.signOut}><Text style={s.signOutText}>↪  Sign out</Text></Pressable></View> : null}
     {!mobile ? <View style={[s.sidebar,{width:compact?82:248}]}>
       <Pressable style={[s.brand,s.sideBrand]} onPress={()=>setSection('workspace')}><View style={s.logoMark}><SvgXml xml={brandLogo} width={38} height={38}/></View>{!compact?<View><Text style={s.brandName}>ORYN CRAFT</Text><Text style={s.brandSub}>CREATOR CLOUD</Text></View>:null}</Pressable>
@@ -196,8 +200,8 @@ export default function WebExperience() {
       <View style={s.sideUser}><View style={s.userAvatar}><Text style={s.userAvatarText}>{(session.user.email||'M').slice(0,1).toUpperCase()}</Text></View>{!compact?<View style={{flex:1}}><Text numberOfLines={1} style={s.userEmail}>{session.user.email}</Text><Text style={s.userPlan}>FREE ACCOUNT</Text></View>:null}<Pressable onPress={signOut}><Text style={s.signOutIcon}>↪</Text></Pressable></View>
     </View>:null}
     <View style={s.appMain}>
-      {!mobile?<View style={s.appTopbar}><View><Text style={s.appTopTitle}>{items.find(i=>i.id===section)?.label}</Text><Text style={s.appTopSub}>Your creative space, all in one place.</Text></View><View style={s.topbarRight}><View style={s.syncPill}><View style={s.dot}/><Text style={s.syncText}>CLOUD CONNECTED</Text></View><View style={s.userAvatar}><Text style={s.userAvatarText}>{(session.user.email||'M').slice(0,1).toUpperCase()}</Text></View></View></View>:null}
-      <View style={s.appContent}>{section==='workspace'?<CloudOnlyApp/>:<AccountHub dark localPrompts={[]} openProfile={section==='profile'}/>}</View>
+      {!mobile?<View style={s.appTopbar}><View><Text style={s.appTopTitle}>{items.find(i=>i.id===section)?.label}</Text><Text style={s.appTopSub}>Your creative space, all in one place.</Text></View><View style={s.topbarRight}><ThemeToggle compact/><View style={s.syncPill}><View style={s.dot}/><Text style={s.syncText}>CLOUD CONNECTED</Text></View><View style={s.userAvatar}><Text style={s.userAvatarText}>{(session.user.email||'M').slice(0,1).toUpperCase()}</Text></View></View></View>:null}
+      <View style={s.appContent}>{section==='workspace'?<CloudOnlyApp/>:<AccountHub dark={dark} localPrompts={[]} openProfile={section==='profile'}/>}</View>
       {mobile?<View style={s.bottomNav}>{items.map(item=><NavButton key={item.id} item={item} active={section===item.id} onPress={()=>setSection(item.id)} compact={false}/>)}</View>:null}
     </View>
   </View>;
@@ -210,7 +214,7 @@ function NavButton({item,active,onPress,compact}:{item:{id:string;label:string;i
   return <Pressable onPress={onPress} style={[s.navItem,active&&s.navActive,compact&&s.navCompact]}><Text style={[s.navIcon,active&&s.navIconActive]}>{item.icon}</Text>{!compact?<Text style={[s.navLabel,active&&s.navLabelActive]}>{item.label}</Text>:null}{active&&!compact?<View style={s.navIndicator}/>:null}</Pressable>;
 }
 
-const s=StyleSheet.create({
+const darkStyles=StyleSheet.create({
  page:{flex:1,backgroundColor:'#080B14'},loading:{flex:1,backgroundColor:'#080B14',alignItems:'center',justifyContent:'center',gap:14},muted:{color:muted,fontSize:13},
  publicHeader:{height:82,paddingHorizontal:30,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomWidth:1,borderColor:'#22283A',backgroundColor:'#0B0F1B'},
  brand:{flexDirection:'row',alignItems:'center',gap:11},logoMark:{width:38,height:38,borderRadius:13,backgroundColor:'#11182A',alignItems:'center',justifyContent:'center',overflow:'hidden'},logoGlyph:{color:'#D9C9FF',fontSize:24,fontWeight:'900'},brandName:{fontSize:14,fontWeight:'900',letterSpacing:1.6,color:'#F4F2FA'},brandSub:{fontSize:8,fontWeight:'800',letterSpacing:1.7,color:'#8D96AF',marginTop:3},
@@ -221,3 +225,74 @@ const s=StyleSheet.create({
  authPage:{flexGrow:1,minHeight:620,padding:30,flexDirection:'row',flexWrap:'wrap',alignItems:'center',justifyContent:'center',gap:55,backgroundColor:'#090D18'},authVisual:{flex:1,minWidth:270,maxWidth:480},authTitle:{fontSize:43,fontWeight:'900',letterSpacing:-1.7,lineHeight:49,color:'#F7F4FC'},authCopy:{fontSize:13,lineHeight:23,color:'#A6AEC4',marginTop:18},authPoints:{gap:13,marginTop:28},point:{fontSize:11,color:'#D0CBE0',fontWeight:'700'},authCard:{width:'100%',maxWidth:440,padding:30,backgroundColor:'#151B2B',borderWidth:1,borderColor:'#2B344C',borderRadius:24,shadowColor:'#000000',shadowOpacity:.28,shadowRadius:28,elevation:8},cardKicker:{fontSize:8,fontWeight:'900',letterSpacing:1.7,color:'#9071D2'},cardTitle:{fontSize:25,fontWeight:'900',color:'#F6F3FC',marginTop:10},cardCopy:{fontSize:11,lineHeight:18,color:'#A4ADC3',marginTop:8},authModeButton:{flex:1,justifyContent:'center',alignItems:'center',paddingVertical:12,borderRadius:11,borderWidth:1,borderColor:'#39435D',backgroundColor:'#0E1422'},authModeButtonActive:{backgroundColor:'#2B2450',borderColor:'#8975F6'},authModeText:{fontSize:10,fontWeight:'800',color:'#A6AEC4'},authModeTextActive:{color:'#DCD5FF'},fieldLabel:{fontSize:8,fontWeight:'900',letterSpacing:1.2,color:'#B6B1C8',marginTop:24,marginBottom:8},emailInput:{height:50,borderWidth:1,borderColor:'#39435D',backgroundColor:'#0E1422',borderRadius:12,paddingHorizontal:14,color:'#F4F1FA',fontSize:13},notice:{fontSize:10,lineHeight:17,color:'#C4B7FF',backgroundColor:'#25203D',padding:11,borderRadius:10,marginTop:14},backLink:{fontSize:10,color:'#B7A5FF',fontWeight:'800',marginTop:22},privacy:{fontSize:9,color:'#8993AA',textAlign:'center',marginTop:24},
  appShell:{flex:1,flexDirection:'row',backgroundColor:'#F6F4F9'},sidebar:{backgroundColor:'#FFFFFF',borderRightWidth:1,borderColor:'#EAE6EF',paddingHorizontal:13,paddingTop:20,paddingBottom:15},sideBrand:{paddingHorizontal:5,marginBottom:37},sideLabel:{fontSize:8,fontWeight:'900',letterSpacing:1.6,color:'#A49BAF',marginLeft:10,marginBottom:12},navItem:{height:46,paddingHorizontal:12,borderRadius:12,flexDirection:'row',alignItems:'center',gap:12,marginBottom:6,position:'relative'},navActive:{backgroundColor:'#F0EBF9'},navCompact:{justifyContent:'center',paddingHorizontal:0},navIcon:{fontSize:17,color:'#8C8497',width:20,textAlign:'center'},navIconActive:{color:'#7856BE'},navLabel:{fontSize:10,fontWeight:'700',color:'#756E80'},navLabelActive:{color:'#60439E',fontWeight:'900'},navIndicator:{position:'absolute',left:0,top:11,bottom:11,width:3,borderRadius:3,backgroundColor:'#8E6AD6'},sideTip:{backgroundColor:'#F5F1FB',borderRadius:14,padding:14,marginBottom:17},sideTipIcon:{fontSize:19,color:'#8969CF'},sideTipTitle:{fontSize:11,fontWeight:'900',color:ink,marginTop:7},sideTipCopy:{fontSize:9,lineHeight:15,color:'#877F92',marginTop:5},sideUser:{borderTopWidth:1,borderColor:'#EEEAF2',paddingTop:15,flexDirection:'row',alignItems:'center',gap:9},userAvatar:{width:32,height:32,borderRadius:20,backgroundColor:'#E9E1F7',alignItems:'center',justifyContent:'center'},userAvatarText:{fontSize:11,fontWeight:'900',color:'#7657B7'},userEmail:{fontSize:9,fontWeight:'800',color:'#40394B'},userPlan:{fontSize:7,color:'#9C94A6',letterSpacing:1,marginTop:3},signOutIcon:{fontSize:17,color:'#8B8297',padding:5},appMain:{flex:1,minWidth:0},appTopbar:{height:76,paddingHorizontal:27,backgroundColor:'#FFFFFF',borderBottomWidth:1,borderColor:'#EAE6EF',flexDirection:'row',alignItems:'center',justifyContent:'space-between'},appTopTitle:{fontSize:16,fontWeight:'900',color:ink},appTopSub:{fontSize:9,color:'#938B9E',marginTop:4},topbarRight:{flexDirection:'row',alignItems:'center',gap:17},syncPill:{flexDirection:'row',alignItems:'center',gap:7,backgroundColor:'#EFF8F3',paddingHorizontal:10,paddingVertical:7,borderRadius:20},syncText:{fontSize:7,fontWeight:'900',letterSpacing:1,color:'#4B9474'},appContent:{flex:1,minHeight:0},mobileTop:{height:58,backgroundColor:'#FFFFFF',borderBottomWidth:1,borderColor:'#EAE6EF',paddingHorizontal:16,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},menuButton:{padding:8},menuGlyph:{fontSize:20,color:ink},mobileMenu:{backgroundColor:'#FFFFFF',padding:12,borderBottomWidth:1,borderColor:'#EAE6EF'},signOut:{padding:12},signOutText:{fontSize:10,fontWeight:'800',color:'#8A5260'},bottomNav:{height:65,backgroundColor:'#FFFFFF',borderTopWidth:1,borderColor:'#EAE6EF',flexDirection:'row',alignItems:'center',justifyContent:'space-around',paddingHorizontal:5}
 });
+
+
+const lightStyles = {
+ ...darkStyles,
+ page:{...StyleSheet.flatten(darkStyles.page),backgroundColor:'#F8F7FC'},
+ loading:{...StyleSheet.flatten(darkStyles.loading),backgroundColor:'#F8F7FC'},
+ muted:{...StyleSheet.flatten(darkStyles.muted),color:'#777184'},
+ publicHeader:{...StyleSheet.flatten(darkStyles.publicHeader),backgroundColor:'#FFFFFF',borderColor:'#E8E3EF'},
+ brandName:{...StyleSheet.flatten(darkStyles.brandName),color:'#211A2B'},
+ brandSub:{...StyleSheet.flatten(darkStyles.brandSub),color:'#8B8298'},
+ headerNote:{...StyleSheet.flatten(darkStyles.headerNote),color:'#81788E'},
+ outlineButton:{...StyleSheet.flatten(darkStyles.outlineButton),backgroundColor:'#FFFFFF',borderColor:'#E2DCEB'},
+ outlineText:{...StyleSheet.flatten(darkStyles.outlineText),color:'#342B43'},
+ heroTitle:{...StyleSheet.flatten(darkStyles.heroTitle),color:'#211A2B'},
+ heroDescription:{...StyleSheet.flatten(darkStyles.heroDescription),color:'#6F687C'},
+ heroMeta:{...StyleSheet.flatten(darkStyles.heroMeta),color:'#81788E'},
+ trustItem:{...StyleSheet.flatten(darkStyles.trustItem),color:'#6F687C'},
+ previewCard:{...StyleSheet.flatten(darkStyles.previewCard),backgroundColor:'#FFFFFF',borderColor:'#E8E2F0'},
+ previewLabel:{...StyleSheet.flatten(darkStyles.previewLabel),color:'#81788E'},
+ previewHeading:{...StyleSheet.flatten(darkStyles.previewHeading),color:'#211A2B'},
+ previewSub:{...StyleSheet.flatten(darkStyles.previewSub),color:'#777184'},
+ stat:{...StyleSheet.flatten(darkStyles.stat),backgroundColor:'#F5F2FA'},
+ statNumber:{...StyleSheet.flatten(darkStyles.statNumber),color:'#211A2B'},
+ statLabel:{...StyleSheet.flatten(darkStyles.statLabel),color:'#81788E'},
+ previewPrompt:{...StyleSheet.flatten(darkStyles.previewPrompt),backgroundColor:'#FBFAFD',borderColor:'#EAE4F0'},
+ promptTitle:{...StyleSheet.flatten(darkStyles.promptTitle),color:'#342B43'},
+ promptSub:{...StyleSheet.flatten(darkStyles.promptSub),color:'#81788E'},
+ previewFooter:{...StyleSheet.flatten(darkStyles.previewFooter),borderColor:'#EEE9F4'},
+ previewFooterText:{...StyleSheet.flatten(darkStyles.previewFooterText),color:'#81788E'},
+ featureSection:{...StyleSheet.flatten(darkStyles.featureSection),backgroundColor:'#F1EEF7'},
+ sectionTitle:{...StyleSheet.flatten(darkStyles.sectionTitle),color:'#211A2B'},
+ featureCard:{...StyleSheet.flatten(darkStyles.featureCard),backgroundColor:'#FFFFFF',borderColor:'#E7E1EF'},
+ featureTitle:{...StyleSheet.flatten(darkStyles.featureTitle),color:'#30273F'},
+ featureBody:{...StyleSheet.flatten(darkStyles.featureBody),color:'#777184'},
+ bottomCta:{...StyleSheet.flatten(darkStyles.bottomCta),backgroundColor:'#211A32'},
+ footer:{...StyleSheet.flatten(darkStyles.footer),color:'#81788E'},
+ authPage:{...StyleSheet.flatten(darkStyles.authPage),backgroundColor:'#F5F3F9'},
+ authTitle:{...StyleSheet.flatten(darkStyles.authTitle),color:'#211A2B'},
+ authCopy:{...StyleSheet.flatten(darkStyles.authCopy),color:'#6F687C'},
+ point:{...StyleSheet.flatten(darkStyles.point),color:'#554C64'},
+ authCard:{...StyleSheet.flatten(darkStyles.authCard),backgroundColor:'#FFFFFF',borderColor:'#E7E1EF',shadowOpacity:.08},
+ cardTitle:{...StyleSheet.flatten(darkStyles.cardTitle),color:'#211A2B'},
+ cardCopy:{...StyleSheet.flatten(darkStyles.cardCopy),color:'#777184'},
+ authModeButton:{...StyleSheet.flatten(darkStyles.authModeButton),backgroundColor:'#F7F5FA',borderColor:'#E4DEED'},
+ authModeButtonActive:{...StyleSheet.flatten(darkStyles.authModeButtonActive),backgroundColor:'#EEE8FB',borderColor:'#8B6BD0'},
+ authModeText:{...StyleSheet.flatten(darkStyles.authModeText),color:'#766D83'},
+ authModeTextActive:{...StyleSheet.flatten(darkStyles.authModeTextActive),color:'#64469E'},
+ fieldLabel:{...StyleSheet.flatten(darkStyles.fieldLabel),color:'#71677F'},
+ emailInput:{...StyleSheet.flatten(darkStyles.emailInput),backgroundColor:'#FBFAFD',borderColor:'#E3DDEA',color:'#211A2B'},
+ notice:{...StyleSheet.flatten(darkStyles.notice),backgroundColor:'#F0EAFB',color:'#60439E'},
+ backLink:{...StyleSheet.flatten(darkStyles.backLink),color:'#704DB2'},
+ privacy:{...StyleSheet.flatten(darkStyles.privacy),color:'#81788E'},
+ appShell:{...StyleSheet.flatten(darkStyles.appShell),backgroundColor:'#F7F6FA'},
+ sidebar:{...StyleSheet.flatten(darkStyles.sidebar),backgroundColor:'#FFFFFF',borderColor:'#E8E3EF'},
+ sideLabel:{...StyleSheet.flatten(darkStyles.sideLabel),color:'#958CA1'},
+ navActive:{...StyleSheet.flatten(darkStyles.navActive),backgroundColor:'#F0EBF8'},
+ navIcon:{...StyleSheet.flatten(darkStyles.navIcon),color:'#82798E'},
+ navLabel:{...StyleSheet.flatten(darkStyles.navLabel),color:'#70677D'},
+ sideTip:{...StyleSheet.flatten(darkStyles.sideTip),backgroundColor:'#F5F1FB'},
+ sideTipTitle:{...StyleSheet.flatten(darkStyles.sideTipTitle),color:'#30273F'},
+ sideTipCopy:{...StyleSheet.flatten(darkStyles.sideTipCopy),color:'#81788E'},
+ sideUser:{...StyleSheet.flatten(darkStyles.sideUser),borderColor:'#EEE9F3'},
+ userEmail:{...StyleSheet.flatten(darkStyles.userEmail),color:'#40394B'},
+ appTopbar:{...StyleSheet.flatten(darkStyles.appTopbar),backgroundColor:'#FFFFFF',borderColor:'#E8E3EF'},
+ appTopTitle:{...StyleSheet.flatten(darkStyles.appTopTitle),color:'#211A2B'},
+ appTopSub:{...StyleSheet.flatten(darkStyles.appTopSub),color:'#81788E'},
+ mobileTop:{...StyleSheet.flatten(darkStyles.mobileTop),backgroundColor:'#FFFFFF',borderColor:'#E8E3EF'},
+ mobileMenu:{...StyleSheet.flatten(darkStyles.mobileMenu),backgroundColor:'#FFFFFF',borderColor:'#E8E3EF'},
+ menuGlyph:{...StyleSheet.flatten(darkStyles.menuGlyph),color:'#211A2B'},
+ bottomNav:{...StyleSheet.flatten(darkStyles.bottomNav),backgroundColor:'#FFFFFF',borderColor:'#E8E3EF'}
+};

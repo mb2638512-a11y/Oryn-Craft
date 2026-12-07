@@ -53,7 +53,7 @@ export default function AccountHub({dark,localPrompts,openProfile=false,onProfil
   const from=reset?0:feedOffsetRef.current;
   try{
    const rows=section==='following'?await getFollowingFeed(30,from):section==='my-posts'?await getMyCreatorPosts(30,from):await getPublicFeed(30,from);
-   const page=rows as Post[];
+   const page=rows as unknown as Post[];
    feedOffsetRef.current=from+page.length;
    setHasMorePosts(page.length===30);
    setPosts(old=>reset?page:[...old,...page.filter(row=>!old.some(existing=>existing.id===row.id))]);
@@ -64,8 +64,8 @@ export default function AccountHub({dark,localPrompts,openProfile=false,onProfil
    }
    if(session?.user){
     const [likes,follows]=await Promise.all([
-     (getSupabase() as any).from('post_likes').select('post_id').eq('user_id',session.user.id),
-     (getSupabase() as any).from('follows').select('following_id').eq('follower_id',session.user.id)
+     getSupabase().from('post_likes').select('post_id').eq('user_id',session.user.id),
+     getSupabase().from('follows').select('following_id').eq('follower_id',session.user.id)
     ]);
     if(likes.error)throw likes.error;
     if(follows.error)throw follows.error;

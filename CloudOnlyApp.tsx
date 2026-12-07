@@ -9,13 +9,11 @@ import { deleteCreatorMedia, deleteCreatorPost, uploadCreatorMedia } from './src
 import AccountHub from './src/backend/AccountHub';
 import { useTheme } from './src/theme/ThemeContext';
 import ThemeToggle from './src/theme/ThemeToggle';
-import { orynTheme } from './src/theme';
+import { orynTheme, categoryColorFor } from './src/theme';
 import { getCurrentSession } from './src/backend/auth';
 import GoogleSignInButton from './src/backend/GoogleSignInButton';
 import {
   sendFirebasePasswordReset,
-  resendFirebaseVerificationEmail,
-  refreshFirebaseEmailVerification,
   signInWithFirebasePassword,
   signOutFromBothAuthProviders,
   signUpWithFirebasePassword,
@@ -24,7 +22,24 @@ import {
 
 type CloudAttachment = CloudPrompt['attachments'][number];
 const categories = ['AI','Coding','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
-const paletteFor = (dark:boolean) => dark ? { bg:orynTheme.bg, panel:orynTheme.surface, panel2:orynTheme.raised, line:orynTheme.line, text:orynTheme.text, muted:orynTheme.muted, purple:orynTheme.violet2, green:orynTheme.green, red:orynTheme.coral } : { bg:'#F7F6FB', panel:'#FFFFFF', panel2:'#F1EEF7', line:'#E4DEED', text:'#211A2B', muted:'#777184', purple:'#7654B8', green:'#21865F', red:'#C94D68' };
+const paletteFor = (dark:boolean) => dark ? { bg:orynTheme.bg, panel:orynTheme.surface, panel2:orynTheme.raised, line:orynTheme.line, text:orynTheme.text, muted:orynTheme.muted, purple:orynTheme.violet2, green:orynTheme.green, red:orynTheme.coral, cyan:orynTheme.cyan, yellow:orynTheme.yellow } : { bg:'#F7F6FB', panel:'#FFFFFF', panel2:'#F1EEF7', line:'#E4DEED', text:'#211A2B', muted:'#777184', purple:'#7654B8', green:'#21865F', red:'#C94D68', cyan:'#0891B2', yellow:'#C98A04' };
+
+function formatShortDate(iso: string) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+function SparkBars({ values, color }: { values: number[]; color: string }) {
+  const max = Math.max(1, ...values);
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, height: 26 }}>
+      {values.map((v, i) => (
+        <View key={i} style={{ flex: 1, minWidth: 4, borderRadius: 3, height: Math.max(3, (v / max) * 26), backgroundColor: color, opacity: v === 0 ? 0.22 : 0.5 + (values.length > 1 ? (i / (values.length - 1)) * 0.5 : 0) }} />
+      ))}
+    </View>
+  );
+}
 
 export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean } = {}) {
   const { dark: themeDark } = useTheme();
@@ -39,7 +54,8 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
   const [password,setPassword] = useState('');
   const [confirmPassword,setConfirmPassword] = useState('');
   const [authMode,setAuthMode] = useState<'signin'|'signup'>('signin');
-  const [verificationPending,setVerificationPending] = useState(false);
+  const [showPassword,setShowPassword] = useState(false);
+  const [showConfirm,setShowConfirm] = useState(false);
   const [authBusy,setAuthBusy] = useState(false);
   const [prompts,setPrompts] = useState<CloudPrompt[]>([]);
   const [loading,setLoading] = useState(true);
@@ -95,6 +111,25 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
     return matchesFilter && (!term || [item.title,item.prompt_body,item.category,...item.tags].join(' ').toLowerCase().includes(term));
   }),[prompts,filter,query]);
 
+  const publishedCount = prompts.filter(p => p.status === 'published').length;
+  const favoriteCount = prompts.filter(p => p.is_favorite).length;
+  const usageTotal = prompts.reduce((sum, p) => sum + (p.usage_count || 0), 0);
+  const collectionMapN = new Map<string, number>();
+  prompts.forEach(p => { if (p.collection) collectionMapN.set(p.collection, (collectionMapN.get(p.collection) || 0) + 1); });
+  const collectionBars = Array.from(collectionMapN.values()).sort((a, b) => b - a).slice(0, 7);
+  while (collectionBars.length < 7) collectionBars.push(0);
+  const dayKeyOf = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10); };
+  const last7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (6 - i)); return d; });
+  const last7Keys = last7.map(d => d.toISOString().slice(0, 10));
+  const dayLabels = last7.map(d => d.toLocaleDateString(undefined, { weekday: 'narrow' }));
+  const countByDay = (list: CloudPrompt[]) => last7Keys.map(k => list.filter(p => dayKeyOf(p.created_at) === k).length);
+  const created7 = countByDay(prompts);
+  const published7 = countByDay(prompts.filter(p => p.status === 'published'));
+  const favorites7 = countByDay(prompts.filter(p => p.is_favorite));
+  const created7Sum = created7.reduce((a, b) => a + b, 0);
+  const max7 = Math.max(1, ...created7);
+  const recentPrompts = [...prompts].sort((a, b) => (b.updated_at || b.created_at).localeCompare(a.updated_at || a.created_at)).slice(0, 5);
+
   function clearEditor() {
     setEditorOpen(false); setEditing(null); setTitle(''); setBody(''); setCategory('AI'); setTags(''); setNegative(''); setCollection(''); setAttachments([]);
   }
@@ -110,35 +145,23 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
     if (authMode==='signup' && password!==confirmPassword) return Alert.alert('Password mismatch','Your passwords do not match.');
     setAuthBusy(true);
     try {
-      if (authMode==='signup') {
-        await signUpWithFirebasePassword(email,password);
-        setVerificationPending(true);
-        Alert.alert('Check your email','We sent a verification link. Open it, then return here and confirm your email to unlock your cloud library.');
-      } else await signInWithFirebasePassword(email,password);
+      // Instant account (YouTube/Pinterest style): no verification mail,
+      // no waiting room — the session arrives via the auth subscription
+      // and the workspace opens right away.
+      if (authMode==='signup') await signUpWithFirebasePassword(email,password);
+      else await signInWithFirebasePassword(email,password);
     } catch(error) {
-      Alert.alert(authMode==='signup'?'Sign-up failed':'Sign-in failed',error instanceof Error?error.message:String(error));
+      const code = (error as {code?:string}|null)?.code || '';
+      const raw = error instanceof Error ? error.message : String(error);
+      let message = 'Authentication failed. Please try again.';
+      if (code==='auth/invalid-credential'||code==='auth/wrong-password'||code==='auth/user-not-found') message = 'Email or password is incorrect. Check and try again.';
+      else if (code==='auth/email-already-in-use') message = 'An account with this email already exists. Sign in instead.';
+      else if (code==='auth/weak-password') message = 'Password is too weak. Use at least 8 characters.';
+      else if (code==='auth/invalid-email') message = 'That email address does not look valid.';
+      else if (code==='auth/too-many-requests') message = 'Too many attempts. Please wait a moment and try again.';
+      else if (raw && !/supabase|firebase-set-role|edge function|role claim|service.account/i.test(raw)) message = raw;
+      Alert.alert(authMode==='signup'?'Sign-up failed':'Sign-in failed', message);
     } finally { setAuthBusy(false); }
-  }
-  async function confirmEmailVerification() {
-    setAuthBusy(true);
-    try {
-      const verified = await refreshFirebaseEmailVerification();
-      if (!verified) return Alert.alert('Email not verified yet', 'Open the verification email, tap its link, then try again.');
-      const current = await getCurrentSession();
-      setSession(current);
-      setVerificationPending(false);
-      Alert.alert('Email verified', 'Your ORYN Craft cloud account is ready.');
-    } catch (error) {
-      Alert.alert('Account setup incomplete', error instanceof Error ? error.message : String(error));
-    } finally { setAuthBusy(false); }
-  }
-  async function resendVerification() {
-    setAuthBusy(true);
-    try {
-      const sent = await resendFirebaseVerificationEmail();
-      Alert.alert(sent ? 'Verification email sent' : 'Already verified', sent ? 'Check your inbox and spam folder.' : 'Your email is already verified. Tap the confirmation button.');
-    } catch (error) { Alert.alert('Could not resend email', error instanceof Error ? error.message : String(error)); }
-    finally { setAuthBusy(false); }
   }
   async function resetPassword() {
     if(!email.trim()) return Alert.alert('Email required','Enter your email address first.');
@@ -260,7 +283,64 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
 
   if (!session && embedded) return <SafeAreaView style={st.root}><StatusBar barStyle={dark ? 'light-content' : 'dark-content'} backgroundColor={palette.bg}/><View style={{flex:1,alignItems:'center',justifyContent:'center',gap:14,padding:24}}><ActivityIndicator color={orynTheme.cyan} size="large"/><Text style={{color:palette.muted,fontSize:9,fontWeight:'800',letterSpacing:1}}>OPENING YOUR WORKSPACE…</Text></View></SafeAreaView>;
 
-  if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle={dark?"light-content":"dark-content"}/><View style={[st.brand,{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}]}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>YOUR PROMPTS · YOUR SPACE</Text></View><ThemeToggle compact/></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,justifyContent:'center',paddingBottom:28}}><View style={st.authCard}><Text style={st.heading}>Your creative space, wherever you are.</Text><Text style={st.copy}>Your creative library, synced across web and Android. Keep drafts private and publish only when you are ready.</Text><GoogleSignInButton variant={dark?"dark":"light"} onError={error=>Alert.alert('Google sign-in failed',error.message)} style={{marginBottom:12}}/><Text style={[st.label,{textAlign:'center'}]}>OR USE EMAIL & PASSWORD</Text><View style={[st.row,{marginTop:10}]}><Pressable onPress={()=>setAuthMode('signin')} style={[st.secondary,st.authModeButton,authMode==='signin'&&st.authModeSelected]}><Text style={[st.secondaryText,authMode==='signin'&&st.authModeTextSelected]}>Sign In</Text></Pressable><Pressable onPress={()=>setAuthMode('signup')} style={[st.secondary,st.authModeButton,authMode==='signup'&&st.authModeSelected]}><Text style={[st.secondaryText,authMode==='signup'&&st.authModeTextSelected]}>Create account</Text></Pressable></View><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Text style={st.label}>PASSWORD</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={authMode==='signup'?'new-password':'current-password'} placeholder={authMode==='signup'?'At least 8 characters':'Enter your password'} placeholderTextColor={palette.muted} style={st.input}/>{authMode==='signup'?<><Text style={st.label}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" autoComplete="new-password" placeholder="Enter your password again" placeholderTextColor={palette.muted} style={st.input}/></>:null}<Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Please wait…':authMode==='signup'?'Create account':'Sign in'}</Text></Pressable>{authMode==='signin'?<Pressable disabled={authBusy} onPress={resetPassword}><Text style={st.link}>Forgot password?</Text></Pressable>:null}{verificationPending?<><Pressable disabled={authBusy} onPress={resendVerification}><Text style={st.link}>Resend verification email</Text></Pressable><Pressable disabled={authBusy} onPress={confirmEmailVerification}><Text style={st.link}>I have verified my email</Text></Pressable></>:null}</View></ScrollView></SafeAreaView>;
+  if (!session) return (
+    <SafeAreaView style={st.root}>
+      <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} backgroundColor={palette.bg} />
+      <View style={[st.brand, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
+        <View>
+          <Text style={st.logo}>ORYN CRAFT</Text>
+          <Text style={st.subtitle}>YOUR PROMPTS · YOUR SPACE</Text>
+        </View>
+        <ThemeToggle compact />
+      </View>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingBottom: 28 }}>
+        <View style={st.authHero}>
+          <View style={st.authOrbit}><Text style={st.authOrbitText}>O</Text></View>
+          <View style={st.signalPillN}><View style={st.liveDotN} /><Text style={st.signalTextN}>THE NEURAL CREATIVE WORKSPACE</Text></View>
+        </View>
+        <View style={st.authCard}>
+          <Text style={st.authKicker}>{authMode === 'signup' ? 'START YOUR SPACE' : 'WELCOME TO ORYN'}</Text>
+          <Text style={st.heading}>{authMode === 'signup' ? 'Create your account' : 'Your creative space, wherever you are.'}</Text>
+          <Text style={st.copy}>{authMode === 'signup' ? 'Create your free account in seconds — no verification email, you are in instantly. One library across web and Android.' : 'Sign in once to reach your creative library on web and Android. Keep drafts private and publish only when you are ready.'}</Text>
+          <View style={st.authFloatStack}>
+            <View style={[st.authMiniCard, st.authMiniCardA]}>
+              <Text style={[st.authMiniChip, { color: palette.purple }]}>◫ IMAGES</Text>
+              <Text style={st.authMiniTitle}>Editorial portrait direction</Text>
+              <Text numberOfLines={2} style={st.authMiniBody}>Soft window light, muted tones, shallow depth of field. Quiet, confident expression.</Text>
+            </View>
+            <View style={[st.authMiniCard, st.authMiniCardB]}>
+              <Text style={st.authMiniKicker}>THIS WEEK IN YOUR LIBRARY</Text>
+              <SparkBars values={[2, 4, 3, 6, 5, 8, 7]} color={palette.cyan} />
+              <Text style={st.authMiniBody}>Your ideas, quietly growing.</Text>
+            </View>
+          </View>
+          <GoogleSignInButton variant={dark ? 'dark' : 'light'} onError={(error) => Alert.alert('Google sign-in failed', error.message)} style={{ marginBottom: 12 }} />
+          <Text style={[st.label, { textAlign: 'center' }]}>OR USE EMAIL & PASSWORD</Text>
+          <View style={[st.row, { marginTop: 10 }]}>
+            <Pressable onPress={() => setAuthMode('signin')} style={[st.secondary, st.authModeButton, authMode === 'signin' && st.authModeSelected]}><Text style={[st.secondaryText, authMode === 'signin' && st.authModeTextSelected]}>Sign In</Text></Pressable>
+            <Pressable onPress={() => setAuthMode('signup')} style={[st.secondary, st.authModeButton, authMode === 'signup' && st.authModeSelected]}><Text style={[st.secondaryText, authMode === 'signup' && st.authModeTextSelected]}>Create account</Text></Pressable>
+          </View>
+          <Text style={st.label}>EMAIL ADDRESS</Text>
+          <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input} />
+          <Text style={st.label}>PASSWORD</Text>
+          <View style={st.inputWrap}>
+            <TextInput value={password} onChangeText={setPassword} secureTextEntry={!showPassword} autoCapitalize="none" autoCorrect={false} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} placeholder={authMode === 'signup' ? 'At least 8 characters' : 'Enter your password'} placeholderTextColor={palette.muted} style={[st.input, st.inputFlex]} />
+            <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8}><Text style={st.showToggle}>{showPassword ? 'HIDE' : 'SHOW'}</Text></Pressable>
+          </View>
+          {authMode === 'signup' ? (<>
+            <Text style={st.label}>CONFIRM PASSWORD</Text>
+            <View style={st.inputWrap}>
+              <TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry={!showConfirm} autoCapitalize="none" autoCorrect={false} autoComplete="new-password" placeholder="Enter your password again" placeholderTextColor={palette.muted} style={[st.input, st.inputFlex]} />
+              <Pressable onPress={() => setShowConfirm((v) => !v)} hitSlop={8}><Text style={st.showToggle}>{showConfirm ? 'HIDE' : 'SHOW'}</Text></Pressable>
+            </View>
+          </>) : null}
+          <Pressable disabled={authBusy} onPress={() => void signIn()} style={st.primary}><Text style={st.primaryText}>{authBusy ? 'Please wait…' : authMode === 'signup' ? 'Create account  →' : 'Sign in  →'}</Text></Pressable>
+          {authMode === 'signin' ? <Pressable disabled={authBusy} onPress={() => void resetPassword()}><Text style={st.link}>Forgot password?</Text></Pressable> : null}
+          <View style={st.secureRowN}><Text style={st.secureIconN}>◇</Text><Text style={st.secureTextN}>Encrypted cloud sync · Private by default</Text></View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
 
   return <SafeAreaView style={st.root}><StatusBar barStyle={dark?"light-content":"dark-content"}/>{!embedded ? <View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>YOUR CREATIVE LIBRARY</Text></View><View style={st.row}><ThemeToggle compact/><Pressable onPress={()=>setTab(value=>value==='library'?'community':'library')} style={st.secondary}><Text style={st.secondaryText}>{tab==='library'?'Community':'My Library'}</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View> : null}
     <View style={st.content}>
@@ -279,12 +359,92 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
           <Pressable disabled={saving||uploading} onPress={saveDraft} style={st.primary}><Text style={st.primaryText}>{saving?'Saving to cloud…':'Save private cloud draft'}</Text></Pressable>
         </ScrollView>
       </KeyboardAvoidingView> : <>
-        <View style={st.metrics}><View><Text style={st.metricNum}>{prompts.length}</Text><Text style={st.metricLabel}>CLOUD PROMPTS</Text></View><View><Text style={st.metricNum}>{prompts.filter(p=>p.status==='draft').length}</Text><Text style={st.metricLabel}>PRIVATE DRAFTS</Text></View><View><Text style={st.metricNum}>{prompts.filter(p=>p.status==='published').length}</Text><Text style={st.metricLabel}>PUBLISHED</Text></View></View>
         <Pressable onPress={()=>openEditor()} style={st.primary}><Text style={st.primaryText}>＋ Create cloud prompt</Text></Pressable>
         {Platform.OS!=='web'?<Pressable disabled={importing} onPress={()=>void importLegacyLibrary()} style={st.secondary}><Text style={st.secondaryText}>{importing?'Importing old prompts…':'Import your existing on-device prompts'}</Text></Pressable>:null}
         <TextInput value={query} onChangeText={setQuery} placeholder="Search your cloud library…" placeholderTextColor={palette.muted} style={st.input}/>
         <View style={st.chips}>{(['all','draft','published','favorites'] as const).map(item=><Pressable key={item} onPress={()=>setFilter(item)} style={[st.chip,filter===item&&st.chipOn]}><Text style={st.chipText}>{item.toUpperCase()}</Text></Pressable>)}</View>
-        {loading?<ActivityIndicator color={palette.purple} style={{marginTop:30}}/>:<FlatList data={visible} keyExtractor={item=>item.id} contentContainerStyle={{paddingBottom:40}} ListEmptyComponent={<Text style={st.empty}>No cloud prompts yet. Create your first draft.</Text>} renderItem={({item})=><View style={st.card}>
+        {loading?<ActivityIndicator color={palette.purple} style={{marginTop:30}}/>:<FlatList data={visible} keyExtractor={item=>item.id} contentContainerStyle={{paddingBottom:40}} ListHeaderComponent={embedded ? null : (<>
+          <View style={st.statGrid}>
+            <View style={st.statCardN}>
+              <View style={st.statTopN}>
+                <View style={[st.statIconN, { borderColor: palette.cyan }]}><Text style={[st.statIconTextN, { color: palette.cyan }]}>⌘</Text></View>
+                <Text style={st.statDeltaN}>+{created7Sum} this week</Text>
+              </View>
+              <Text style={st.statValueN}>{prompts.length}</Text>
+              <Text style={st.statLabelN}>Prompts saved</Text>
+              <SparkBars values={created7} color={palette.cyan} />
+            </View>
+            <View style={st.statCardN}>
+              <View style={st.statTopN}>
+                <View style={[st.statIconN, { borderColor: palette.green }]}><Text style={[st.statIconTextN, { color: palette.green }]}>↗</Text></View>
+                <Text style={st.statDeltaN}>{publishedCount ? 'Live now' : 'Nothing shared yet'}</Text>
+              </View>
+              <Text style={st.statValueN}>{publishedCount}</Text>
+              <Text style={st.statLabelN}>Shared with community</Text>
+              <SparkBars values={published7} color={palette.green} />
+            </View>
+            <View style={st.statCardN}>
+              <View style={st.statTopN}>
+                <View style={[st.statIconN, { borderColor: palette.red }]}><Text style={[st.statIconTextN, { color: palette.red }]}>☆</Text></View>
+                <Text style={st.statDeltaN}>{favoriteCount ? 'Your best sparks' : 'Star any prompt'}</Text>
+              </View>
+              <Text style={st.statValueN}>{favoriteCount}</Text>
+              <Text style={st.statLabelN}>Favourites</Text>
+              <SparkBars values={favorites7} color={palette.red} />
+            </View>
+            <View style={st.statCardN}>
+              <View style={st.statTopN}>
+                <View style={[st.statIconN, { borderColor: palette.purple }]}><Text style={[st.statIconTextN, { color: palette.purple }]}>▣</Text></View>
+                <Text style={st.statDeltaN}>{usageTotal} total uses</Text>
+              </View>
+              <Text style={st.statValueN}>{collectionMapN.size}</Text>
+              <Text style={st.statLabelN}>Collections</Text>
+              <SparkBars values={collectionBars} color={palette.purple} />
+            </View>
+          </View>
+          <View style={st.activityCardN}>
+            <View style={st.cardHeadN}>
+              <View>
+                <Text style={st.cardHeadTitleN}>Creative activity</Text>
+                <Text style={st.cardHeadSubN}>Prompts created · last 7 days</Text>
+              </View>
+              <View style={st.activityTotalN}>
+                <Text style={st.activityTotalNumN}>{created7Sum}</Text>
+                <Text style={st.cardHeadSubN}>NEW</Text>
+              </View>
+            </View>
+            <View style={st.chartRowN}>
+              {created7.map((v, i) => (
+                <View key={i} style={st.chartColN}>
+                  <Text style={st.chartValN}>{v > 0 ? v : ''}</Text>
+                  <View style={[st.chartBarN, { height: Math.max(6, (v / max7) * 74), backgroundColor: i === 6 ? palette.purple : palette.purple + '59' }]} />
+                  <Text style={st.chartDayN}>{dayLabels[i]}</Text>
+                </View>
+              ))}
+            </View>
+          </View>
+          <View style={st.recentCardN}>
+            <View style={st.cardHeadN}>
+              <View>
+                <Text style={st.cardHeadTitleN}>Recent prompts</Text>
+                <Text style={st.cardHeadSubN}>Tap one to open it</Text>
+              </View>
+            </View>
+            {recentPrompts.length ? recentPrompts.map((item) => (
+              <Pressable key={item.id} onPress={() => openEditor(item)} style={st.recentRowN}>
+                <View style={[st.recentDotN, { backgroundColor: categoryColorFor(item.category, dark) }]} />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={st.recentTitleN}>{item.title}</Text>
+                  <Text style={st.recentSubN}>{item.category} · {formatShortDate(item.updated_at || item.created_at)}</Text>
+                </View>
+                <View style={[st.recentBadgeN, item.status === 'published' ? st.recentBadgeLiveN : st.recentBadgeDraftN]}>
+                  <Text style={[st.recentBadgeTextN, item.status === 'published' ? st.recentBadgeLiveTextN : st.recentBadgeDraftTextN]}>{item.status === 'published' ? 'SHARED' : 'DRAFT'}</Text>
+                </View>
+              </Pressable>
+            )) : <Text style={st.recentEmptyN}>No prompts yet — your first spark will appear here.</Text>}
+          </View>
+          <Text style={st.librarySectionLabel}>YOUR LIBRARY</Text>
+        </>)} ListEmptyComponent={<Text style={st.empty}>No cloud prompts yet. Create your first draft.</Text>} renderItem={({item})=><View style={st.card}>
           <View style={st.row}><Text style={st.cardCategory}>{item.category} · {item.status.toUpperCase()}</Text><Pressable onPress={()=>void toggleFavorite(item)}><Text style={st.link}>{item.is_favorite?'★':'☆'}</Text></Pressable></View>
           <Text style={st.cardTitle}>{item.title}</Text><Text style={st.cardBody} numberOfLines={4}>{item.prompt_body}</Text>
           <Text style={st.meta}>{item.tags.filter(tag=>!tag.startsWith('legacy-import:')).join(' · ')}{item.attachments.length?' · '+item.attachments.length+' cloud files':''}</Text>
@@ -296,5 +456,58 @@ export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean 
 }
 
 function createStyles(palette:ReturnType<typeof paletteFor>){ return StyleSheet.create({
- root:{flex:1,backgroundColor:palette.bg},brand:{paddingHorizontal:24,paddingTop:40},top:{paddingHorizontal:20,paddingTop:18,paddingBottom:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomWidth:1,borderColor:palette.line},logo:{fontSize:19,fontWeight:'900',letterSpacing:2,color:palette.text},subtitle:{fontSize:9,letterSpacing:2,color:palette.purple,marginTop:5,fontWeight:'800'},authCard:{margin:20,marginTop:20,padding:22,backgroundColor:palette.panel,borderColor:palette.line,borderWidth:1,borderRadius:22},heading:{fontSize:21,fontWeight:'900',color:palette.text,marginBottom:10},copy:{fontSize:12,lineHeight:19,color:palette.muted,marginBottom:22},label:{fontSize:9,fontWeight:'900',letterSpacing:1.4,color:palette.muted,marginTop:13,marginBottom:7},input:{backgroundColor:palette.panel2,borderWidth:1,borderColor:palette.line,borderRadius:12,padding:13,color:palette.text,fontSize:12,marginBottom:10},multiline:{minHeight:160,textAlignVertical:'top'},authModeButton:{flex:1},authModeSelected:{borderColor:palette.purple,backgroundColor:palette.panel2},authModeTextSelected:{color:palette.text},primary:{backgroundColor:'#8059C8',padding:15,borderRadius:13,alignItems:'center',marginVertical:10},primaryText:{color:'#FFF',fontSize:12,fontWeight:'900'},secondary:{borderColor:palette.line,borderWidth:1,paddingHorizontal:12,paddingVertical:9,borderRadius:10},secondaryText:{color:palette.muted,fontSize:10,fontWeight:'800'},content:{flex:1,paddingHorizontal:16,paddingTop:12},editor:{flex:1,backgroundColor:palette.panel,borderRadius:18,borderWidth:1,borderColor:palette.line,padding:14},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},link:{color:palette.purple,fontWeight:'900',fontSize:11},danger:{color:palette.red,fontWeight:'800',fontSize:10},chips:{flexDirection:'row',flexWrap:'wrap',gap:7,marginVertical:9},chip:{paddingHorizontal:11,paddingVertical:8,borderRadius:18,borderWidth:1,borderColor:palette.line,backgroundColor:palette.panel2},chipOn:{borderColor:palette.purple,backgroundColor:'#302441'},chipText:{fontSize:9,color:palette.text,fontWeight:'800'},metrics:{flexDirection:'row',justifyContent:'space-around',padding:14,backgroundColor:palette.panel,borderRadius:16,borderWidth:1,borderColor:palette.line,marginBottom:10},metricNum:{fontSize:21,color:palette.text,fontWeight:'900',textAlign:'center'},metricLabel:{fontSize:8,color:palette.muted,letterSpacing:1,fontWeight:'800',marginTop:3},card:{backgroundColor:palette.panel,borderColor:palette.line,borderWidth:1,borderRadius:17,padding:15,marginVertical:7},cardCategory:{fontSize:9,color:palette.purple,fontWeight:'900',letterSpacing:1},cardTitle:{fontSize:16,color:palette.text,fontWeight:'900',marginTop:8},cardBody:{fontSize:11,color:palette.muted,lineHeight:17,marginTop:7},meta:{fontSize:9,color:palette.muted,marginTop:8},actions:{flexDirection:'row',alignItems:'center',gap:18,borderTopWidth:1,borderColor:palette.line,marginTop:12,paddingTop:11},publish:{color:palette.green,fontSize:11,fontWeight:'900'},published:{color:palette.green,fontSize:9,fontWeight:'800'},attachment:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:9,borderRadius:9,backgroundColor:palette.panel2,marginBottom:7},empty:{textAlign:'center',color:palette.muted,marginTop:35,fontSize:12}
+ root:{flex:1,backgroundColor:palette.bg},brand:{paddingHorizontal:24,paddingTop:40},top:{paddingHorizontal:20,paddingTop:18,paddingBottom:14,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderBottomWidth:1,borderColor:palette.line},logo:{fontSize:19,fontWeight:'900',letterSpacing:2,color:palette.text},subtitle:{fontSize:9,letterSpacing:2,color:palette.purple,marginTop:5,fontWeight:'800'},authCard:{margin:20,marginTop:20,padding:22,backgroundColor:palette.panel,borderColor:palette.line,borderWidth:1,borderRadius:22},heading:{fontSize:21,fontWeight:'900',color:palette.text,marginBottom:10},copy:{fontSize:12,lineHeight:19,color:palette.muted,marginBottom:22},label:{fontSize:9,fontWeight:'900',letterSpacing:1.4,color:palette.muted,marginTop:13,marginBottom:7},input:{backgroundColor:palette.panel2,borderWidth:1,borderColor:palette.line,borderRadius:12,padding:13,color:palette.text,fontSize:12,marginBottom:10},multiline:{minHeight:160,textAlignVertical:'top'},authModeButton:{flex:1},authModeSelected:{borderColor:palette.purple,backgroundColor:palette.panel2},authModeTextSelected:{color:palette.text},primary:{backgroundColor:'#8059C8',padding:15,borderRadius:13,alignItems:'center',marginVertical:10},primaryText:{color:'#FFF',fontSize:12,fontWeight:'900'},secondary:{borderColor:palette.line,borderWidth:1,paddingHorizontal:12,paddingVertical:9,borderRadius:10},secondaryText:{color:palette.muted,fontSize:10,fontWeight:'800'},content:{flex:1,paddingHorizontal:16,paddingTop:12},editor:{flex:1,backgroundColor:palette.panel,borderRadius:18,borderWidth:1,borderColor:palette.line,padding:14},row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10},link:{color:palette.purple,fontWeight:'900',fontSize:11},danger:{color:palette.red,fontWeight:'800',fontSize:10},chips:{flexDirection:'row',flexWrap:'wrap',gap:7,marginVertical:9},chip:{paddingHorizontal:11,paddingVertical:8,borderRadius:18,borderWidth:1,borderColor:palette.line,backgroundColor:palette.panel2},chipOn:{borderColor:palette.purple,backgroundColor:'#302441'},chipText:{fontSize:9,color:palette.text,fontWeight:'800'},metrics:{flexDirection:'row',justifyContent:'space-around',padding:14,backgroundColor:palette.panel,borderRadius:16,borderWidth:1,borderColor:palette.line,marginBottom:10},metricNum:{fontSize:21,color:palette.text,fontWeight:'900',textAlign:'center'},metricLabel:{fontSize:8,color:palette.muted,letterSpacing:1,fontWeight:'800',marginTop:3},card:{backgroundColor:palette.panel,borderColor:palette.line,borderWidth:1,borderRadius:17,padding:15,marginVertical:7},cardCategory:{fontSize:9,color:palette.purple,fontWeight:'900',letterSpacing:1},cardTitle:{fontSize:16,color:palette.text,fontWeight:'900',marginTop:8},cardBody:{fontSize:11,color:palette.muted,lineHeight:17,marginTop:7},meta:{fontSize:9,color:palette.muted,marginTop:8},actions:{flexDirection:'row',alignItems:'center',gap:18,borderTopWidth:1,borderColor:palette.line,marginTop:12,paddingTop:11},publish:{color:palette.green,fontSize:11,fontWeight:'900'},published:{color:palette.green,fontSize:9,fontWeight:'800'},attachment:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',padding:9,borderRadius:9,backgroundColor:palette.panel2,marginBottom:7},empty:{textAlign:'center',color:palette.muted,marginTop:35,fontSize:12},
+authHero:{alignItems:'center',gap:12,marginBottom:4},
+authOrbit:{width:64,height:64,borderRadius:32,borderWidth:1,borderColor:palette.purple,backgroundColor:palette.panel2,alignItems:'center',justifyContent:'center'},
+authOrbitText:{fontSize:26,fontWeight:'900',color:palette.purple},
+signalPillN:{flexDirection:'row',alignItems:'center',gap:7,borderWidth:1,borderColor:palette.line,borderRadius:999,paddingHorizontal:12,paddingVertical:6,backgroundColor:palette.panel},
+liveDotN:{width:7,height:7,borderRadius:4,backgroundColor:palette.green},
+signalTextN:{fontSize:8,fontWeight:'900',letterSpacing:1.4,color:palette.muted},
+authKicker:{fontSize:9,fontWeight:'900',letterSpacing:1.6,color:palette.purple,marginBottom:8},
+authFloatStack:{position:'relative',height:168,marginBottom:18},
+authMiniCard:{position:'absolute',backgroundColor:palette.panel2,borderWidth:1,borderColor:palette.line,borderRadius:18,padding:14},
+authMiniCardA:{top:0,left:0,width:'70%',transform:[{rotate:'-2deg'}]},
+authMiniCardB:{bottom:0,right:0,width:'62%',transform:[{rotate:'1.5deg'}]},
+authMiniChip:{fontSize:8,fontWeight:'900',letterSpacing:1,marginBottom:8},
+authMiniTitle:{fontSize:14,fontWeight:'800',color:palette.text},
+authMiniBody:{fontSize:11,lineHeight:16,color:palette.muted,marginTop:6},
+authMiniKicker:{fontSize:8,fontWeight:'900',letterSpacing:1.2,color:palette.muted,marginBottom:8},
+inputWrap:{flexDirection:'row',alignItems:'center',gap:8},
+inputFlex:{flex:1},
+showToggle:{fontSize:9,fontWeight:'900',letterSpacing:1,color:palette.purple,paddingVertical:6},
+secureRowN:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,marginTop:18},
+secureIconN:{color:palette.muted,fontSize:11},
+secureTextN:{color:palette.muted,fontSize:10,fontWeight:'700'},
+statGrid:{flexDirection:'row',flexWrap:'wrap',gap:10,marginTop:4,marginBottom:12},
+statCardN:{flexGrow:1,flexBasis:'46%',backgroundColor:palette.panel,borderWidth:1,borderColor:palette.line,borderRadius:18,padding:14},
+statTopN:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',marginBottom:8},
+statIconN:{width:32,height:32,borderRadius:10,borderWidth:1,alignItems:'center',justifyContent:'center'},
+statIconTextN:{fontSize:14,fontWeight:'800'},
+statDeltaN:{color:palette.muted,fontSize:9,fontWeight:'700'},
+statValueN:{fontSize:26,fontWeight:'900',color:palette.text},
+statLabelN:{fontSize:10,fontWeight:'700',color:palette.muted,marginTop:2,marginBottom:10},
+activityCardN:{backgroundColor:palette.panel,borderWidth:1,borderColor:palette.line,borderRadius:18,padding:16,marginBottom:12},
+recentCardN:{backgroundColor:palette.panel,borderWidth:1,borderColor:palette.line,borderRadius:18,padding:16,marginBottom:6},
+cardHeadN:{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',marginBottom:12},
+cardHeadTitleN:{fontSize:15,fontWeight:'800',color:palette.text},
+cardHeadSubN:{fontSize:10,fontWeight:'700',color:palette.muted,marginTop:2},
+activityTotalN:{alignItems:'flex-end'},
+activityTotalNumN:{fontSize:20,fontWeight:'900',color:palette.text},
+chartRowN:{flexDirection:'row',alignItems:'flex-end',gap:10,height:118},
+chartColN:{flex:1,alignItems:'center',justifyContent:'flex-end',height:'100%'},
+chartValN:{fontSize:10,fontWeight:'800',color:palette.muted,marginBottom:5},
+chartBarN:{width:'100%',maxWidth:32,borderRadius:8},
+chartDayN:{fontSize:10,fontWeight:'800',color:palette.muted,marginTop:7},
+recentRowN:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:10,borderBottomWidth:1,borderColor:palette.line},
+recentDotN:{width:9,height:9,borderRadius:5},
+recentTitleN:{fontSize:13,fontWeight:'700',color:palette.text},
+recentSubN:{fontSize:10,color:palette.muted,marginTop:1},
+recentBadgeN:{borderRadius:999,paddingHorizontal:8,paddingVertical:3,borderWidth:1},
+recentBadgeLiveN:{borderColor:palette.green,backgroundColor:palette.panel2},
+recentBadgeDraftN:{borderColor:palette.line,backgroundColor:palette.panel2},
+recentBadgeTextN:{fontSize:8,fontWeight:'900',letterSpacing:0.5},
+recentBadgeLiveTextN:{color:palette.green},
+recentBadgeDraftTextN:{color:palette.muted},
+recentEmptyN:{color:palette.muted,fontSize:12,lineHeight:18,paddingVertical:8},
+librarySectionLabel:{fontSize:9,fontWeight:'900',letterSpacing:1.6,color:palette.muted,marginTop:14,marginBottom:2}
 }); }

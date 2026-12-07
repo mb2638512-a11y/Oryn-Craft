@@ -16,6 +16,7 @@ import {
   signInWithPopup,
   signOut as firebaseSignOut,
   updateProfile,
+  updatePassword as firebaseUpdatePassword,
   type Auth,
   type User,
 } from 'firebase/auth';
@@ -93,4 +94,10 @@ export async function sendFirebasePasswordReset(email: string) {
 
 export async function signOutFromBothAuthProviders() {
   if (firebaseConfig.apiKey && firebaseConfig.appId && firebaseConfig.authDomain) await firebaseSignOut(getFirebaseAuth());
+}
+
+export async function updateFirebasePassword(password: string) {
+  const user = getFirebaseAuth().currentUser;
+  if (!user) throw new Error('No Firebase user is signed in.');
+  await firebaseUpdatePassword(user, password);
 }

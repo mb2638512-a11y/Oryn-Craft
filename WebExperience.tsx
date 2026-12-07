@@ -112,21 +112,21 @@ export default function WebExperience() {
         <Pressable style={s.brand} onPress={() => setAuthPage(false)}><View style={s.logoMark}><SvgXml xml={brandLogo} width={38} height={38}/></View><View><Text style={s.brandName}>ORYN CRAFT</Text><Text style={s.brandSub}>YOUR CREATIVE CLOUD</Text></View></Pressable>
         <View style={s.headerActions}>
           {!mobile ? <Text style={s.headerNote}>One library. Every device.</Text> : null}
-          <Pressable style={s.outlineButton} onPress={() => setAuthPage(true)}><Text style={s.outlineText}>Sign in</Text></Pressable>
+          {!mobile ? <Pressable style={s.outlineButton} onPress={() => setAuthPage(true)}><Text style={s.outlineText}>Sign in</Text></Pressable> : null}
           <ThemeToggle compact/><Pressable style={s.primaryButton} onPress={() => setAuthPage(true)}><Text style={s.primaryText}>Get started</Text></Pressable>
         </View>
       </View>
       {authPage ? <ScrollView contentContainerStyle={s.authPage}>
         <View style={s.authVisual}>
-          <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>YOUR CREATIVE CLOUD, BEAUTIFULLY ORGANISED</Text></View>
+          <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>A PRIVATE SPACE FOR YOUR CREATIVE WORK</Text></View>
           <Text style={s.authTitle}>Your creative work,{"\n"}always within reach.</Text>
-          <Text style={s.authCopy}>Save ideas, organise prompts, attach media and share selected work — with one account across web and Android.</Text>
+          <Text style={s.authCopy}>Keep prompts, images, videos and collections together. Start with a private draft, then publish only what you want to share.</Text>
           <View style={s.authPoints}><Text style={s.point}>✦  Private cloud drafts</Text><Text style={s.point}>✦  One account across devices</Text><Text style={s.point}>✦  Publish when you are ready</Text></View>
         </View>
         <View style={s.authCard}>
           <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={s.cardKicker}>WELCOME TO ORYN</Text><ThemeToggle compact/></View>
           <Text style={s.cardTitle}>{authMode === 'signup' ? 'Create your account' : 'Sign in to your space'}</Text>
-          <Text style={s.cardCopy}>Firebase manages your account. Supabase provides your cloud database, media storage and creator features.</Text>
+          <Text style={s.cardCopy}>Sign in once to reach your creative library on web and Android. Your private drafts stay yours until you choose to publish.</Text>
           <GoogleSignInButton onError={error => setNotice(error.message)} style={s.fullButton}/>
           <Text style={[s.fieldLabel,{textAlign:'center'}]}>OR USE EMAIL & PASSWORD</Text>
           <View style={{flexDirection:'row',gap:8,marginBottom:10}}>
@@ -143,15 +143,15 @@ export default function WebExperience() {
           
           {notice ? <Text style={s.notice}>{notice}</Text> : null}
           <Pressable onPress={() => {setAuthPage(false);setNotice('')}}><Text style={s.backLink}>← Back to home</Text></Pressable>
-          <Text style={s.privacy}>Your account and private drafts stay yours.</Text>
+          <Text style={s.privacy}>Your private drafts are not public unless you publish them.</Text>
         </View>
       </ScrollView> : <ScrollView contentContainerStyle={s.landing}>
         <View style={[s.hero,{flexDirection:mobile?'column':'row'}]}>
           <View style={s.heroCopy}>
-            <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>THE CREATOR WORKSPACE, REIMAGINED</Text></View>
+            <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>A CALMER HOME FOR YOUR CREATIVE PROCESS</Text></View>
             <Text style={[s.heroTitle,{fontSize:mobile?43:58}]}>Make space for{"\n"}your <Text style={s.heroAccent}>best ideas.</Text></Text>
-            <Text style={s.heroDescription}>A focused home for your prompts, creative references, collections and published work. Capture an idea, build your library and pick up where you left off on any device.</Text>
-            <View style={s.heroActions}><Pressable onPress={() => setAuthPage(true)} style={s.primaryButton}><Text style={s.primaryText}>Create your free space  →</Text></Pressable><Text style={s.heroMeta}>Free to get started · Works across devices</Text></View>
+            <Text style={s.heroDescription}>Save prompts with images and video attachments, organise them into collections, and find them again when you need them. Your library follows you across web and Android.</Text>
+            <View style={s.heroActions}><Pressable onPress={() => setAuthPage(true)} style={s.primaryButton}><Text style={s.primaryText}>Build your free library  →</Text></Pressable><Text style={s.heroMeta}>Private drafts · Publish when you choose</Text></View>
             <View style={s.trustRow}><Text style={s.trustItem}>◈  Cloud synced</Text><Text style={s.trustItem}>⌘  Creator-first</Text><Text style={s.trustItem}>◎  Made for focus</Text></View>
           </View>
           <View style={s.previewWrap}>
@@ -159,10 +159,10 @@ export default function WebExperience() {
             <View style={s.previewCard}>
               <View style={s.previewTop}><View style={s.previewDots}><View/><View/><View/></View><Text style={s.previewLabel}>YOUR WORKSPACE</Text><Text style={s.previewAvatar}>M</Text></View>
               <View style={s.previewBody}>
-                <Text style={s.previewOverline}>GOOD IDEAS LIVE HERE</Text><Text style={s.previewHeading}>Your creative library</Text><Text style={s.previewSub}>A little more organised. A lot more powerful.</Text>
-                <View style={s.previewStats}><View style={s.stat}><Text style={s.statNumber}>128</Text><Text style={s.statLabel}>PROMPTS</Text></View><View style={s.stat}><Text style={s.statNumber}>12</Text><Text style={s.statLabel}>COLLECTIONS</Text></View><View style={s.stat}><Text style={s.statNumber}>08</Text><Text style={s.statLabel}>PUBLISHED</Text></View></View>
-                <View style={s.previewPrompt}><View style={s.promptIcon}><Text style={s.promptIconText}>✦</Text></View><View style={{flex:1}}><Text style={s.promptTitle}>Editorial portrait direction</Text><Text style={s.promptSub}>IMAGES · UPDATED JUST NOW</Text></View><Text style={s.promptStar}>☆</Text></View>
-                <View style={s.previewPrompt}><View style={[s.promptIcon,{backgroundColor:'#DDF3E9'}]}><Text style={[s.promptIconText,{color:'#398D70'}]}>⌘</Text></View><View style={{flex:1}}><Text style={s.promptTitle}>Product launch framework</Text><Text style={s.promptSub}>BUSINESS · PRIVATE DRAFT</Text></View><Text style={s.promptStar}>☆</Text></View>
+                <Text style={s.previewOverline}>GOOD IDEAS LIVE HERE</Text><Text style={s.previewHeading}>Your creative library</Text><Text style={s.previewSub}>A clear place for the work you want to keep.</Text>
+                <View style={s.previewStats}><View style={s.stat}><Text style={s.statNumber}>SAVE</Text><Text style={s.statLabel}>YOUR PROMPTS</Text></View><View style={s.stat}><Text style={s.statNumber}>SORT</Text><Text style={s.statLabel}>YOUR IDEAS</Text></View><View style={s.stat}><Text style={s.statNumber}>SHARE</Text><Text style={s.statLabel}>ON YOUR TERMS</Text></View></View>
+                <View style={s.previewPrompt}><View style={s.promptIcon}><Text style={s.promptIconText}>✦</Text></View><View style={{flex:1}}><Text style={s.promptTitle}>Editorial portrait prompt</Text><Text style={s.promptSub}>IMAGE PROMPT · PRIVATE DRAFT</Text></View><Text style={s.promptStar}>☆</Text></View>
+                <View style={s.previewPrompt}><View style={[s.promptIcon,{backgroundColor:'#DDF3E9'}]}><Text style={[s.promptIconText,{color:'#398D70'}]}>⌘</Text></View><View style={{flex:1}}><Text style={s.promptTitle}>Product launch prompt</Text><Text style={s.promptSub}>BUSINESS · PRIVATE DRAFT</Text></View><Text style={s.promptStar}>☆</Text></View>
                 <View style={s.previewFooter}><Text style={s.previewFooterText}>SYNCED WITH YOUR CLOUD</Text><Text style={s.previewCheck}>✓</Text></View>
               </View>
             </View>
@@ -170,14 +170,14 @@ export default function WebExperience() {
           </View>
         </View>
         <View style={s.featureSection}>
-          <Text style={s.sectionKicker}>BUILT AROUND YOUR CREATIVE FLOW</Text><Text style={s.sectionTitle}>One creative space. Endless possibilities.</Text>
+          <Text style={s.sectionKicker}>THE TOOLS YOUR IDEAS NEED</Text><Text style={s.sectionTitle}>From first draft to shared inspiration.</Text>
           <View style={[s.features,{flexDirection:mobile?'column':'row'}]}>
-            <Feature icon="✦" title="A library that thinks ahead" body="Save prompts with categories, tags, collections, favourites and version history."/>
-            <Feature icon="↗" title="Create without friction" body="Draft privately, attach media and keep your work available across devices."/>
-            <Feature icon="◎" title="Share on your terms" body="Publish selected work to the creator community whenever you choose."/>
+            <Feature icon="✦" title="A library you can shape" body="Organise prompts with categories, tags, collections and favourites. Keep useful revisions together."/>
+            <Feature icon="↗" title="Keep media with the prompt" body="Add image and video references to a prompt, then return to it from web or Android."/>
+            <Feature icon="◎" title="Share when you are ready" body="Turn a private draft into a community post when you decide it is ready."/>
           </View>
         </View>
-        <View style={s.bottomCta}><Text style={s.bottomTitle}>Make your next idea count.</Text><Text style={s.bottomCopy}>Start with one prompt. Build a library that grows with you.</Text><Pressable onPress={() => setAuthPage(true)} style={s.primaryButton}><Text style={s.primaryText}>Get started for free  →</Text></Pressable></View>
+        <View style={s.bottomCta}><Text style={s.bottomTitle}>Give your next idea a place to grow.</Text><Text style={s.bottomCopy}>Save your first prompt, add a reference, and build a library around the way you create.</Text><Pressable onPress={() => setAuthPage(true)} style={s.primaryButton}><Text style={s.primaryText}>Create your free library  →</Text></Pressable></View>
         <Text style={s.footer}>© ORYN CRAFT · YOUR CREATIVE CLOUD</Text>
       </ScrollView>}
     </View>;
@@ -200,7 +200,7 @@ export default function WebExperience() {
       <View style={s.sideUser}><View style={s.userAvatar}><Text style={s.userAvatarText}>{(session.user.email||'M').slice(0,1).toUpperCase()}</Text></View>{!compact?<View style={{flex:1}}><Text numberOfLines={1} style={s.userEmail}>{session.user.email}</Text><Text style={s.userPlan}>FREE ACCOUNT</Text></View>:null}<Pressable onPress={signOut}><Text style={s.signOutIcon}>↪</Text></Pressable></View>
     </View>:null}
     <View style={s.appMain}>
-      {!mobile?<View style={s.appTopbar}><View><Text style={s.appTopTitle}>{items.find(i=>i.id===section)?.label}</Text><Text style={s.appTopSub}>Your creative space, all in one place.</Text></View><View style={s.topbarRight}><ThemeToggle compact/><View style={s.syncPill}><View style={s.dot}/><Text style={s.syncText}>CLOUD CONNECTED</Text></View><View style={s.userAvatar}><Text style={s.userAvatarText}>{(session.user.email||'M').slice(0,1).toUpperCase()}</Text></View></View></View>:null}
+      {!mobile?<View style={s.appTopbar}><View><Text style={s.appTopTitle}>{items.find(i=>i.id===section)?.label}</Text><Text style={s.appTopSub}>Your prompts and creator community, together.</Text></View><View style={s.topbarRight}><ThemeToggle compact/><View style={s.syncPill}><View style={s.dot}/><Text style={s.syncText}>CLOUD CONNECTED</Text></View><View style={s.userAvatar}><Text style={s.userAvatarText}>{(session.user.email||'M').slice(0,1).toUpperCase()}</Text></View></View></View>:null}
       <View style={s.appContent}>{section==='workspace'?<CloudOnlyApp/>:<AccountHub dark={dark} localPrompts={[]} openProfile={section==='profile'}/>}</View>
       {mobile?<View style={s.bottomNav}>{items.map(item=><NavButton key={item.id} item={item} active={section===item.id} onPress={()=>setSection(item.id)} compact={false}/>)}</View>:null}
     </View>

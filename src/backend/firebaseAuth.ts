@@ -32,6 +32,16 @@ const firebaseConfig = {
 
 let firebaseAuthInstance: Auth | null = null;
 
+export async function ensureFirebaseSupabaseRole(user: User) {
+  const tokenResult = await user.getIdTokenResult();
+  if (tokenResult.claims.role === 'authenticated') return;
+  const idToken = await user.getIdToken();
+  const { data, error } = await getSupabase().functions.invoke('firebase-set-role', { body: { idToken, uid: user.uid } });
+  if (error) throw new Error('Firebase login succeeded, but Supabase access could not be enabled. Configure the Firebase Admin service-account secret for the firebase-set-role Edge Function. ' + error.message);
+  if (!data?.success) throw new Error(data?.error || 'Firebase role assignment failed.');
+  await user.getIdToken(true);
+}
+
 export function getFirebaseAuth(): Auth {
   if (!firebaseConfig.apiKey || !firebaseConfig.appId || !firebaseConfig.authDomain) {
     throw new Error('Firebase is not configured. Add the Firebase Web app config to the EXPO_PUBLIC_FIREBASE_* environment variables.');

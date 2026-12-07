@@ -9,6 +9,7 @@ import { deleteCreatorMedia, deleteCreatorPost, uploadCreatorMedia } from './src
 import AccountHub from './src/backend/AccountHub';
 import { useTheme } from './src/theme/ThemeContext';
 import ThemeToggle from './src/theme/ThemeToggle';
+import { orynTheme } from './src/theme';
 import { getCurrentSession } from './src/backend/auth';
 import GoogleSignInButton from './src/backend/GoogleSignInButton';
 import {
@@ -23,10 +24,13 @@ import {
 
 type CloudAttachment = CloudPrompt['attachments'][number];
 const categories = ['AI','Coding','Business','Images','Videos','Writing','Marketing','Study','Productivity','Other'];
-const paletteFor = (dark:boolean) => dark ? { bg:'#0D0B14', panel:'#191522', panel2:'#241E31', line:'#393047', text:'#F7F3FC', muted:'#AAA1B8', purple:'#B99BFF', green:'#71DDB6', red:'#FF879D' } : { bg:'#F7F6FB', panel:'#FFFFFF', panel2:'#F1EEF7', line:'#E4DEED', text:'#211A2B', muted:'#777184', purple:'#7654B8', green:'#21865F', red:'#C94D68' };
+const paletteFor = (dark:boolean) => dark ? { bg:orynTheme.bg, panel:orynTheme.surface, panel2:orynTheme.raised, line:orynTheme.line, text:orynTheme.text, muted:orynTheme.muted, purple:orynTheme.violet2, green:orynTheme.green, red:orynTheme.coral } : { bg:'#F7F6FB', panel:'#FFFFFF', panel2:'#F1EEF7', line:'#E4DEED', text:'#211A2B', muted:'#777184', purple:'#7654B8', green:'#21865F', red:'#C94D68' };
 
-export default function CloudOnlyApp() {
-  const { dark } = useTheme();
+export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean } = {}) {
+  const { dark: themeDark } = useTheme();
+  // The web dashboard shell owns the chrome and the dark premium branding;
+  // Android keeps its own light/dark toggle behaviour.
+  const dark = embedded ? true : themeDark;
   const palette = useMemo(() => paletteFor(dark), [dark]);
   const st = useMemo(() => createStyles(palette), [palette]);
   const [session,setSession] = useState<any>(null);
@@ -253,9 +257,11 @@ export default function CloudOnlyApp() {
   }
 
 
+  if (!session && embedded) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content" backgroundColor={palette.bg}/><View style={{flex:1,alignItems:'center',justifyContent:'center',gap:14,padding:24}}><ActivityIndicator color={orynTheme.cyan} size="large"/><Text style={{color:palette.muted,fontSize:9,fontWeight:'800',letterSpacing:1}}>OPENING YOUR WORKSPACE…</Text></View></SafeAreaView>;
+
   if (!session) return <SafeAreaView style={st.root}><StatusBar barStyle={dark?"light-content":"dark-content"}/><View style={[st.brand,{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}]}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>YOUR PROMPTS · YOUR SPACE</Text></View><ThemeToggle compact/></View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,justifyContent:'center',paddingBottom:28}}><View style={st.authCard}><Text style={st.heading}>Your creative space, wherever you are.</Text><Text style={st.copy}>Your creative library, synced across web and Android. Keep drafts private and publish only when you are ready.</Text><GoogleSignInButton variant={dark?"dark":"light"} onError={error=>Alert.alert('Google sign-in failed',error.message)} style={{marginBottom:12}}/><Text style={[st.label,{textAlign:'center'}]}>OR USE EMAIL & PASSWORD</Text><View style={[st.row,{marginTop:10}]}><Pressable onPress={()=>setAuthMode('signin')} style={[st.secondary,st.authModeButton,authMode==='signin'&&st.authModeSelected]}><Text style={[st.secondaryText,authMode==='signin'&&st.authModeTextSelected]}>Sign In</Text></Pressable><Pressable onPress={()=>setAuthMode('signup')} style={[st.secondary,st.authModeButton,authMode==='signup'&&st.authModeSelected]}><Text style={[st.secondaryText,authMode==='signup'&&st.authModeTextSelected]}>Create account</Text></Pressable></View><Text style={st.label}>EMAIL ADDRESS</Text><TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor={palette.muted} style={st.input}/><Text style={st.label}>PASSWORD</Text><TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={authMode==='signup'?'new-password':'current-password'} placeholder={authMode==='signup'?'At least 8 characters':'Enter your password'} placeholderTextColor={palette.muted} style={st.input}/>{authMode==='signup'?<><Text style={st.label}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" autoComplete="new-password" placeholder="Enter your password again" placeholderTextColor={palette.muted} style={st.input}/></>:null}<Pressable disabled={authBusy} onPress={signIn} style={st.primary}><Text style={st.primaryText}>{authBusy?'Please wait…':authMode==='signup'?'Create account':'Sign in'}</Text></Pressable>{authMode==='signin'?<Pressable disabled={authBusy} onPress={resetPassword}><Text style={st.link}>Forgot password?</Text></Pressable>:null}{verificationPending?<><Pressable disabled={authBusy} onPress={resendVerification}><Text style={st.link}>Resend verification email</Text></Pressable><Pressable disabled={authBusy} onPress={confirmEmailVerification}><Text style={st.link}>I have verified my email</Text></Pressable></>:null}</View></ScrollView></SafeAreaView>;
 
-  return <SafeAreaView style={st.root}><StatusBar barStyle={dark?"light-content":"dark-content"}/><View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>YOUR CREATIVE LIBRARY</Text></View><View style={st.row}><ThemeToggle compact/><Pressable onPress={()=>setTab(value=>value==='library'?'community':'library')} style={st.secondary}><Text style={st.secondaryText}>{tab==='library'?'Community':'My Library'}</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View>
+  return <SafeAreaView style={st.root}><StatusBar barStyle={dark?"light-content":"dark-content"}/>{!embedded ? <View style={st.top}><View><Text style={st.logo}>ORYN CRAFT</Text><Text style={st.subtitle}>YOUR CREATIVE LIBRARY</Text></View><View style={st.row}><ThemeToggle compact/><Pressable onPress={()=>setTab(value=>value==='library'?'community':'library')} style={st.secondary}><Text style={st.secondaryText}>{tab==='library'?'Community':'My Library'}</Text></Pressable><Pressable onPress={signOut} style={st.secondary}><Text style={st.secondaryText}>Sign out</Text></Pressable></View></View> : null}
     <View style={st.content}>
       {tab==='community' ? <AccountHub dark={dark} localPrompts={[]} onMessage={(message,kind)=>{if(kind==='error')Alert.alert('Community',message);else Alert.alert('ORYN Craft',message);}} /> : editorOpen ? <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={st.editor}>
         <ScrollView keyboardShouldPersistTaps="handled">

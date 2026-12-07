@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { getSupabase, isSupabaseConfigured } from './client';
 import { addPostComment, addPostToBoard, createBoard, followCreator, getFollowingFeed, getPublicFeed, getMyCreatorPosts, getCreatorProfile, publishPrompt, togglePostLike, unfollowCreator, uploadCreatorMedia, deleteCreatorMedia, getPostComments, updateCreatorPost, deleteCreatorPost } from './social';
 import { ensureOwnProfile, getCurrentSession, signInWithEmail, signOut, signUpWithEmail } from './auth';
+import { orynTheme } from '../theme';
 import { subscribeToFirebaseAuth, getFirebaseAuth, sendFirebasePasswordReset, resendFirebaseVerificationEmail, refreshFirebaseEmailVerification, updateFirebasePassword } from './firebaseAuth';
 import GoogleSignInButton from './GoogleSignInButton';
 
@@ -14,7 +15,7 @@ type Props = { dark:boolean; localPrompts:LocalPrompt[]; openProfile?:boolean; o
 type AuthMode='login'|'signup'|'recover'|'reset';
 type Notice={id:string;kind:string;created_at:string;read_at:string|null;post_id:string|null};
 
-const palette=(dark:boolean)=>({bg:dark?'#100D18':'#F6F4FA',card:dark?'#1B1725':'#FFFFFF',line:dark?'#3B324A':'#E6E0EF',text:dark?'#F7F3FC':'#211A2B',muted:dark?'#AAA1B8':'#777184',accent:dark?'#C9AEFF':'#7454B8',soft:dark?'#302441':'#F0ECF7',danger:'#D85D72',green:'#48B98B'});
+const palette=(dark:boolean)=>({bg:dark?orynTheme.bg:'#F6F4FA',card:dark?orynTheme.surface:'#FFFFFF',line:dark?orynTheme.line:'#E6E0EF',text:dark?orynTheme.text:'#211A2B',muted:dark?orynTheme.muted:'#777184',accent:dark?orynTheme.violet2:'#7454B8',soft:dark?orynTheme.soft:'#F0ECF7',danger:orynTheme.coral,green:dark?orynTheme.green:'#21865F'});
 const prettyError=(error:unknown)=>error instanceof Error?error.message:'Something went wrong. Please try again.';
 
 export default function AccountHub({dark,localPrompts,openProfile=false,onProfileOpened,onProfileUpdated,onMessage}:Props){

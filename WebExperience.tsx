@@ -36,6 +36,7 @@ export default function WebExperience() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [authMode, setAuthMode] = useState<'signin'|'signup'>('signin');
+  const [verificationPending, setVerificationPending] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [section, setSection] = useState<Section>('workspace');
@@ -64,7 +65,8 @@ export default function WebExperience() {
     try {
       if (authMode === 'signup') {
         await signUpWithFirebasePassword(email.trim(), password);
-        setNotice('Firebase sent an email verification link. Verify your email before using your cloud account.');
+        setVerificationPending(true);
+        setNotice('Check your inbox for a verification link. Open it, then return here to finish setting up your account.');
       } else await signInWithFirebasePassword(email.trim(), password);
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Authentication failed. Please try again.'); }
     finally { setAuthBusy(false); }
@@ -76,6 +78,7 @@ export default function WebExperience() {
       const verified = await refreshFirebaseEmailVerification();
       if (!verified) { setNotice('Email is not verified yet. Open the link in your inbox, then try again.'); return; }
       setSession(await getCurrentSession());
+      setVerificationPending(false);
       setNotice('Email verified. Your ORYN Craft cloud account is ready.');
     } catch (error) { setNotice(error instanceof Error ? error.message : 'Account setup is incomplete.'); }
     finally { setAuthBusy(false); }
@@ -116,14 +119,14 @@ export default function WebExperience() {
           <ThemeToggle compact/><Pressable style={s.primaryButton} onPress={() => setAuthPage(true)}><Text style={s.primaryText}>Get started</Text></Pressable>
         </View>
       </View>
-      {authPage ? <ScrollView contentContainerStyle={s.authPage}>
+      {authPage ? <ScrollView contentContainerStyle={[s.authPage, mobile && {padding:20,gap:28,flexDirection:"column",alignItems:"stretch"}]}>
         <View style={s.authVisual}>
           <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>A PRIVATE SPACE FOR YOUR CREATIVE WORK</Text></View>
           <Text style={s.authTitle}>Your ideas, organised.{"\n"}always close.</Text>
           <Text style={s.authCopy}>Keep prompts, images, videos and collections together. Start with a private draft, then publish only what you want to share.</Text>
           <View style={s.authPoints}><Text style={s.point}>✦  Private cloud drafts</Text><Text style={s.point}>✦  One account across devices</Text><Text style={s.point}>✦  Publish when you are ready</Text></View>
         </View>
-        <View style={s.authCard}>
+        <View style={[s.authCard,mobile&&{padding:22}]}>
           <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={s.cardKicker}>WELCOME TO ORYN</Text><ThemeToggle compact/></View>
           <Text style={s.cardTitle}>{authMode === 'signup' ? 'Create your account' : 'Sign in to your space'}</Text>
           <Text style={s.cardCopy}>Sign in once to reach your creative library on web and Android. Your private drafts stay yours until you choose to publish.</Text>
@@ -134,19 +137,19 @@ export default function WebExperience() {
             <Pressable onPress={()=>{setAuthMode('signup');setNotice('')}} style={[s.authModeButton,authMode==='signup'&&s.authModeButtonActive]}><Text style={[s.authModeText,authMode==='signup'&&s.authModeTextActive]}>Create account</Text></Pressable>
           </View>
           <Text style={s.fieldLabel}>EMAIL ADDRESS</Text>
-          <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="you@example.com" placeholderTextColor="#8F879C" style={s.emailInput}/>
+          <TextInput value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" placeholder="you@example.com" placeholderTextColor="#8F879C" style={s.emailInput}/>
           <Text style={s.fieldLabel}>PASSWORD</Text>
-          <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor="#8F879C" style={s.emailInput}/>
-          {authMode==='signup'?<><Text style={s.fieldLabel}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" placeholder="Repeat your password" placeholderTextColor="#8F879C" style={s.emailInput}/></>:null}
+          <TextInput value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoComplete={authMode==='signup'?"new-password":"current-password"} placeholder={authMode==='signup'?"At least 8 characters":"Enter your password"} placeholderTextColor="#8F879C" style={s.emailInput}/>
+          {authMode==='signup'?<><Text style={s.fieldLabel}>CONFIRM PASSWORD</Text><TextInput value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry autoCapitalize="none" autoComplete="new-password" placeholder="Enter your password again" placeholderTextColor="#8F879C" style={s.emailInput}/></>:null}
           <Pressable disabled={authBusy} onPress={submitEmailAuth} style={[s.primaryButton,s.fullButton,authBusy&&s.disabled]}><Text style={s.primaryText}>{authBusy?'Please wait…':authMode==='signup'?'Create account  →':'Sign in  →'}</Text></Pressable>
-          {authMode==='signin'?<Pressable disabled={authBusy} onPress={resetEmailPassword}><Text style={s.backLink}>Forgot password?</Text></Pressable>:null}{authMode==='signup'?<Pressable disabled={authBusy} onPress={resendVerificationEmail}><Text style={s.backLink}>Resend verification email</Text></Pressable>:null}<Pressable disabled={authBusy} onPress={confirmEmailVerification}><Text style={s.backLink}>I have verified my email</Text></Pressable>
+          {authMode==='signin'?<Pressable disabled={authBusy} onPress={resetEmailPassword}><Text style={s.backLink}>Forgot password?</Text></Pressable>:null}{verificationPending?<><Pressable disabled={authBusy} onPress={resendVerificationEmail}><Text style={s.backLink}>Resend verification email</Text></Pressable><Pressable disabled={authBusy} onPress={confirmEmailVerification}><Text style={s.backLink}>I have verified my email</Text></Pressable></>:null}
           
           {notice ? <Text style={s.notice}>{notice}</Text> : null}
           <Pressable onPress={() => {setAuthPage(false);setNotice('')}}><Text style={s.backLink}>← Back to home</Text></Pressable>
           <Text style={s.privacy}>Your private drafts are not public unless you publish them.</Text>
         </View>
       </ScrollView> : <ScrollView contentContainerStyle={s.landing}>
-        <View style={[s.hero,{flexDirection:mobile?'column':'row'}]}>
+        <View style={[s.hero,{flexDirection:mobile?'column':'row',paddingHorizontal:mobile?22:30,paddingTop:mobile?42:74,paddingBottom:mobile?48:80}]}>
           <View style={s.heroCopy}>
             <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>A CALMER HOME FOR YOUR CREATIVE PROCESS</Text></View>
             <Text style={[s.heroTitle,{fontSize:mobile?43:58}]}>Keep every good idea{"\n"}in one <Text style={s.heroAccent}>creative home.</Text></Text>

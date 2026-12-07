@@ -81,14 +81,15 @@ export async function signInWithGoogleIdToken(idToken: string) {
 
 export async function signInWithFirebasePassword(email: string, password: string) {
   const result = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
-  return { firebaseUser: result.user };
+  await ensureFirebaseSupabaseRole(result.user);
+  return result.user;
 }
 
 export async function signUpWithFirebasePassword(email: string, password: string, displayName = '') {
   const result = await createUserWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
   if (displayName.trim()) await updateProfile(result.user, { displayName: displayName.trim() });
   await sendEmailVerification(result.user);
-  await ensureSupabaseRole(result.user);
+  await ensureFirebaseSupabaseRole(result.user);
   return result.user;
 }
 

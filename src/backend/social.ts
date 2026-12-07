@@ -309,7 +309,7 @@ export async function uploadBlompFile(
     key: initiated.key, upload_id: initiated.upload_id, parts: uploadedParts.sort((a,b)=>a.part_number-b.part_number),
   });
   onSession?.(null);
-  const { error: recordError } = await supabase.from('blomp_objects').insert({
+  const { error: recordError } = await (supabase as any).from('blomp_objects').insert({
     user_id: session.user.id, object_key: initiated.key, file_name: fileName || 'upload.bin',
     content_type: mime, bytes: fileSize,
   });
@@ -327,7 +327,7 @@ export async function abortBlompUpload(sessionInfo: BlompUploadSession) {
 
 export async function listBlompFiles(): Promise<BlompStoredFile[]> {
   const { supabase } = await currentBlompSession();
-  const { data, error } = await supabase.from('blomp_objects').select('id, object_key, file_name, content_type, bytes, created_at').order('created_at', { ascending: false });
+  const { data, error } = await (supabase as any).from('blomp_objects').select('id, object_key, file_name, content_type, bytes, created_at').order('created_at', { ascending: false });
   if (error) throw error;
   return (data || []) as BlompStoredFile[];
 }
@@ -347,7 +347,7 @@ export async function getBlompDownloadUrl(assetPath: string): Promise<string> {
 export async function deleteBlompFile(file: Pick<BlompStoredFile, 'id' | 'object_key'>) {
   const { supabase, session } = await currentBlompSession();
   await mediaWorkerRequest('/s3/objects', session.access_token, { key: file.object_key }, 'DELETE');
-  const { error } = await supabase.from('blomp_objects').delete().eq('id', file.id).eq('user_id', session.user.id);
+  const { error } = await (supabase as any).from('blomp_objects').delete().eq('id', file.id).eq('user_id', session.user.id);
   if (error) throw error;
 }
 
@@ -360,7 +360,7 @@ export async function deleteCreatorMedia(assetPath: string, resourceType: 'image
   if (assetPath.startsWith('blomp:')) {
     const key = assetPath.slice('blomp:'.length);
     await mediaWorkerRequest('/s3/objects', session.access_token, { key }, 'DELETE');
-    const { error } = await supabase.from('blomp_objects').delete()
+    const { error } = await (supabase as any).from('blomp_objects').delete()
       .eq('user_id', session.user.id).eq('object_key', key);
     if (error) throw error;
     return;
@@ -372,7 +372,7 @@ export async function deleteCreatorMedia(assetPath: string, resourceType: 'image
   }
   const publicId = cloudinaryPublicIdFromUrl(assetPath) || assetPath;
   await mediaWorkerRequest('/assets', session.access_token, { public_id: publicId, resource_type: resourceType }, 'DELETE');
-  const { error } = await supabase.from('media_assets').delete().eq('owner_id', session.user.id).eq('public_id', publicId);
+  const { error } = await (supabase as any).from('media_assets').delete().eq('owner_id', session.user.id).eq('public_id', publicId);
   if (error) throw error;
 }
 

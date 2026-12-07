@@ -59,6 +59,21 @@ jobs:
             exit 0
           fi
           npx --yes wrangler@4 pages deploy dist-web --project-name=oryn-craft --branch=firebase-auth-provider-separation
+      - name: Stage static assets in temporary Cloudflare relay
+        env:
+          RELAY_URL: https://oryn-craft-pages-relay-9f31b7.oryncraft.workers.dev
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            relative="${file#dist-web/}"
+            encoded="$(node -e 'process.stdout.write(encodeURIComponent(process.argv[1]))' "$relative")"
+            content_type="$(file --brief --mime-type "$file")"
+            curl --fail --silent --show-error --retry 3 \\
+              -X PUT "$RELAY_URL/upload?path=$encoded" \\
+              -H "Content-Type: $content_type" \\
+              --data-binary "@$file" >/dev/null
+          done < <(find dist-web -type f -print0)
+          echo "Static assets staged in temporary Cloudflare KV relay."
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:

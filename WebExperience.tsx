@@ -18,8 +18,6 @@ import { getCurrentSession } from './src/backend/auth';
 import GoogleSignInButton from './src/backend/GoogleSignInButton';
 import {
   sendFirebasePasswordReset,
-  resendFirebaseVerificationEmail,
-  refreshFirebaseEmailVerification,
   signInWithFirebasePassword,
   signOutFromBothAuthProviders,
   signUpWithFirebasePassword,
@@ -162,7 +160,6 @@ export default function WebExperience() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
-  const [verificationPending, setVerificationPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -230,41 +227,25 @@ export default function WebExperience() {
     if (authMode === 'signup' && password !== confirmPassword) { setNoticeTone('error'); setNotice('Your passwords do not match.'); return; }
     setAuthBusy(true); setNotice('');
     try {
-      if (authMode === 'signup') {
-        await signUpWithFirebasePassword(email.trim(), password);
-        setVerificationPending(true);
-        setNoticeTone('success');
-        setNotice('Check your inbox for a verification link. Open it, then return here to finish setting up your account.');
-      } else await signInWithFirebasePassword(email.trim(), password);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
-      setNoticeTone('error');
-      setNotice(message);
-      if (/not verified|verify your email|verification/i.test(message)) setVerificationPending(true);
-    }
-    finally { setAuthBusy(false); }
-  }
-
-  async function confirmEmailVerification() {
-    setAuthBusy(true); setNotice('');
-    try {
-      const verified = await refreshFirebaseEmailVerification();
-      if (!verified) { setNoticeTone('error'); setNotice('Email is not verified yet. Open the link in your inbox, then try again.'); return; }
+      // YouTube/Pinterest-style instant account: email + password in,
+      // you're in. No verification mail, no waiting room.
+      if (authMode === 'signup') await signUpWithFirebasePassword(email.trim(), password);
+      else await signInWithFirebasePassword(email.trim(), password);
       setSession(await getCurrentSession());
-      setVerificationPending(false);
       setNoticeTone('success');
-      setNotice('Email verified. Your ORYN Craft cloud account is ready.');
-    } catch (error) { setNoticeTone('error'); setNotice(error instanceof Error ? error.message : 'Account setup is incomplete.'); }
-    finally { setAuthBusy(false); }
-  }
-
-  async function resendVerificationEmail() {
-    setAuthBusy(true); setNotice('');
-    try {
-      const sent = await resendFirebaseVerificationEmail();
-      setNoticeTone('success');
-      setNotice(sent ? 'Verification email sent. Check your inbox and spam folder.' : 'Your email is already verified. Tap "I have verified my email".');
-    } catch (error) { setNoticeTone('error'); setNotice(error instanceof Error ? error.message : 'Could not resend verification email.'); }
+      setNotice(authMode === 'signup' ? 'Welcome to ORYN Craft — your account is ready.' : 'Welcome back to ORYN Craft.');
+    } catch (error) {
+      const code = (error as { code?: string } | null)?.code || '';
+      const raw = error instanceof Error ? error.message : '';
+      let message = 'Authentication failed. Please try again.';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') message = 'Email or password is incorrect. Check and try again.';
+      else if (code === 'auth/email-already-in-use') message = 'An account with this email already exists. Sign in instead.';
+      else if (code === 'auth/weak-password') message = 'Password is too weak. Use at least 8 characters.';
+      else if (code === 'auth/invalid-email') message = 'That email address does not look valid.';
+      else if (code === 'auth/too-many-requests') message = 'Too many attempts. Please wait a moment and try again.';
+      else if (raw && !/supabase|firebase-set-role|edge function|role claim|service.account/i.test(raw)) message = raw;
+      setNoticeTone('error'); setNotice(message);
+    }
     finally { setAuthBusy(false); }
   }
 
@@ -362,7 +343,7 @@ export default function WebExperience() {
               </Animated.View>
               <View style={s.authCardTopRow}><Text style={s.cardKicker}>WELCOME TO ORYN</Text><ThemeToggle compact /></View>
               <Text style={s.cardTitle}>{authMode === 'signup' ? 'Create your account' : 'Sign in to your space'}</Text>
-              <Text style={s.cardCopy}>Sign in once to reach your creative library on web and Android. Your private drafts stay yours until you choose to publish.</Text>
+              <Text style={s.cardCopy}>{authMode === 'signup' ? 'Create your free account in seconds — no verification email, you\u2019re in instantly. One creative library across web and Android.' : 'Sign in once to reach your creative library on web and Android. Your private drafts stay yours until you choose to publish.'}</Text>
               <GoogleSignInButton
                 variant={dark ? 'dark' : 'light'}
                 onError={(error) => { setNoticeTone('error'); setNotice(error.message); }}
@@ -451,16 +432,6 @@ export default function WebExperience() {
                 <Pressable disabled={authBusy} onPress={() => void resetEmailPassword()} style={s.linkRow}>
                   <Text style={s.linkText}>Forgot password?</Text>
                 </Pressable>
-              ) : null}
-              {verificationPending ? (
-                <>
-                  <Pressable disabled={authBusy} onPress={() => void resendVerificationEmail()} style={s.linkRow}>
-                    <Text style={s.linkText}>Resend verification email</Text>
-                  </Pressable>
-                  <Pressable disabled={authBusy} onPress={() => void confirmEmailVerification()} style={s.linkRow}>
-                    <Text style={s.linkText}>I have verified my email</Text>
-                  </Pressable>
-                </>
               ) : null}
               {notice ? (
                 <View style={[s.noticeBox, noticeTone === 'error' ? s.noticeError : s.noticeSuccess]}>

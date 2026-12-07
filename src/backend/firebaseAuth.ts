@@ -146,6 +146,7 @@ export async function refreshFirebaseEmailVerification() {
 }
 
 export async function signOutFromBothAuthProviders() {
+  try { await getSupabase().auth.signOut(); } catch { /* Supabase Auth sessions are disabled (Firebase is the sole provider); ignore. */ }
   if (firebaseConfig.apiKey && firebaseConfig.appId && firebaseConfig.authDomain) await firebaseSignOut(getFirebaseAuth());
 }
 

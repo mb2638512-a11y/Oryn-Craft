@@ -150,6 +150,7 @@ export default function WebExperience() {
   const auraOneY = Animated.add(floatAY, parallaxY.interpolate({ inputRange: [0, 700], outputRange: [0, 130], extrapolate: 'clamp' }));
   const auraTwoY = Animated.add(floatBY, parallaxY.interpolate({ inputRange: [0, 700], outputRange: [0, -80], extrapolate: 'clamp' }));
   const ctaGlowOpacity = glowVal.interpolate({ inputRange: [0, 1], outputRange: [0.1, 0.24] });
+  const orbitFloatY = floatVal.interpolate({ inputRange: [0, 1], outputRange: [-5, 5] });
   const mobile = width < 760;
   const compact = width >= 760 && width < 1120;
   const stacked = width < 1024;
@@ -162,6 +163,8 @@ export default function WebExperience() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [verificationPending, setVerificationPending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [noticeTone, setNoticeTone] = useState<NoticeTone>('success');
@@ -233,7 +236,12 @@ export default function WebExperience() {
         setNoticeTone('success');
         setNotice('Check your inbox for a verification link. Open it, then return here to finish setting up your account.');
       } else await signInWithFirebasePassword(email.trim(), password);
-    } catch (error) { setNoticeTone('error'); setNotice(error instanceof Error ? error.message : 'Authentication failed. Please try again.'); }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
+      setNoticeTone('error');
+      setNotice(message);
+      if (/not verified|verify your email|verification/i.test(message)) setVerificationPending(true);
+    }
     finally { setAuthBusy(false); }
   }
 
@@ -323,6 +331,7 @@ export default function WebExperience() {
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.authPage, stacked && s.authPageMobile]}>
             <Animated.View style={[s.authAuraOne, { transform: [{ translateY: floatAY }] }]} />
             <Animated.View style={[s.authAuraTwo, { transform: [{ translateY: floatBY }] }]} />
+            <Reveal style={{ flex: 1, width: '100%', maxWidth: 640 }}>
             <View style={[s.authStory, stacked && s.authStoryMobile]}>
               <Brand compact={mobile} />
               <View style={s.signalPill}>
@@ -343,12 +352,14 @@ export default function WebExperience() {
                 </>
               ) : null}
             </View>
+            </Reveal>
 
+            <Reveal delay={120} style={{ width: '100%', maxWidth: 440 }}>
             <View style={s.authCard}>
-              <View style={s.orbit}>
+              <Animated.View style={[s.orbit, { transform: [{ translateY: orbitFloatY }] }]}>
                 <View style={s.orbitCore}><Text style={s.orbitGlyph}>O</Text></View>
                 <View style={s.orbitNode} />
-              </View>
+              </Animated.View>
               <View style={s.authCardTopRow}><Text style={s.cardKicker}>WELCOME TO ORYN</Text><ThemeToggle compact /></View>
               <Text style={s.cardTitle}>{authMode === 'signup' ? 'Create your account' : 'Sign in to your space'}</Text>
               <Text style={s.cardCopy}>Sign in once to reach your creative library on web and Android. Your private drafts stay yours until you choose to publish.</Text>
@@ -359,10 +370,10 @@ export default function WebExperience() {
               />
               <Text style={s.dividerLabel}>OR USE EMAIL & PASSWORD</Text>
               <View style={s.authModeRow}>
-                <Pressable onPress={() => { setAuthMode('signin'); setNotice(''); }} style={[s.authModeButton, authMode === 'signin' && s.authModeButtonActive]}>
+                <Pressable onPress={() => { setAuthMode('signin'); setNotice(''); }} style={({ pressed }) => [s.authModeButton, authMode === 'signin' && s.authModeButtonActive, pressed && s.pressed]}>
                   <Text style={[s.authModeText, authMode === 'signin' && s.authModeTextActive]}>Sign In</Text>
                 </Pressable>
-                <Pressable onPress={() => { setAuthMode('signup'); setNotice(''); }} style={[s.authModeButton, authMode === 'signup' && s.authModeButtonActive]}>
+                <Pressable onPress={() => { setAuthMode('signup'); setNotice(''); }} style={({ pressed }) => [s.authModeButton, authMode === 'signup' && s.authModeButtonActive, pressed && s.pressed]}>
                   <Text style={[s.authModeText, authMode === 'signup' && s.authModeTextActive]}>Create account</Text>
                 </Pressable>
               </View>
@@ -379,6 +390,7 @@ export default function WebExperience() {
                   placeholder="you@example.com"
                   placeholderTextColor={t.dim}
                   style={[s.emailInput, mobile && s.inputMobile]}
+                  onSubmitEditing={() => void submitEmailAuth()}
                   accessibilityLabel="Email address"
                 />
               </View>
@@ -389,7 +401,7 @@ export default function WebExperience() {
                   value={password}
                   onChangeText={(value) => { setPassword(value); if (notice) setNotice(''); }}
                   onSubmitEditing={() => void submitEmailAuth()}
-                  secureTextEntry
+                  secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
                   autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
@@ -398,6 +410,9 @@ export default function WebExperience() {
                   style={[s.emailInput, mobile && s.inputMobile]}
                   accessibilityLabel="Password"
                 />
+                <Pressable onPress={() => setShowPassword((v) => !v)} hitSlop={8} accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}>
+                  <Text style={s.passwordToggle}>{showPassword ? 'HIDE' : 'SHOW'}</Text>
+                </Pressable>
               </View>
               {authMode === 'signup' ? (
                 <>
@@ -408,7 +423,7 @@ export default function WebExperience() {
                       value={confirmPassword}
                       onChangeText={setConfirmPassword}
                       onSubmitEditing={() => void submitEmailAuth()}
-                      secureTextEntry
+                      secureTextEntry={!showConfirmPassword}
                       autoCapitalize="none"
                       autoCorrect={false}
                       autoComplete="new-password"
@@ -417,6 +432,9 @@ export default function WebExperience() {
                       style={[s.emailInput, mobile && s.inputMobile]}
                       accessibilityLabel="Confirm password"
                     />
+                    <Pressable onPress={() => setShowConfirmPassword((v) => !v)} hitSlop={8} accessibilityLabel={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}>
+                      <Text style={s.passwordToggle}>{showConfirmPassword ? 'HIDE' : 'SHOW'}</Text>
+                    </Pressable>
                   </View>
                 </>
               ) : null}
@@ -449,11 +467,16 @@ export default function WebExperience() {
                   <Text style={[s.noticeText, noticeTone === 'error' ? s.noticeErrorText : s.noticeSuccessText]}>{notice}</Text>
                 </View>
               ) : null}
+              <View style={s.secureRow}>
+                <Text style={s.secureIcon}>◇</Text>
+                <Text style={s.secureText}>Encrypted cloud sync · Private by default</Text>
+              </View>
               <Text style={s.privacyText}>Your private drafts are not public unless you publish them.</Text>
               <Pressable onPress={() => openPublicPage(false)} style={s.backLinkWrap}>
                 <Text style={s.backLink}>← Back to home</Text>
               </Pressable>
             </View>
+            </Reveal>
           </ScrollView>
         ) : (
           <ScrollView contentContainerStyle={s.landing} showsVerticalScrollIndicator={false} onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: parallaxY } } }], { useNativeDriver: false })} scrollEventThrottle={16}>
@@ -1281,7 +1304,7 @@ function makeStyles(t: OrynPalette) {
     borderColor: t.line,
     borderRadius: 24,
     padding: 20,
-    shadowColor: '#000',
+    shadowColor: t.violet,
     shadowOpacity: t === orynTheme ? 0.5 : 0.14,
     shadowRadius: 40,
     shadowOffset: { width: 0, height: 24 },
@@ -1407,7 +1430,7 @@ function makeStyles(t: OrynPalette) {
   featureRowCopy: { flex: 1 },
   featureRowTitle: { color: t.text, fontSize: 12, fontWeight: '900' },
   featureRowText: { color: t.dim, fontSize: 10, marginTop: 4 },
-  authCard: { width: '100%', maxWidth: 440, backgroundColor: t.cardGlass, borderWidth: 1, borderColor: t.line, borderRadius: 28, padding: 30, shadowColor: '#000', shadowOpacity: t === orynTheme ? 0.5 : 0.14, shadowRadius: 40, shadowOffset: { width: 0, height: 24 }, elevation: 18 },
+  authCard: { width: '100%', maxWidth: 440, backgroundColor: t.cardGlass, borderWidth: 1, borderColor: t.line, borderRadius: 28, padding: 30, shadowColor: t.violet, shadowOpacity: t === orynTheme ? 0.5 : 0.14, shadowRadius: 40, shadowOffset: { width: 0, height: 24 }, elevation: 18 },
   orbit: { width: 78, height: 78, borderRadius: 50, borderWidth: 1, borderColor: t.orbitLine, alignItems: 'center', justifyContent: 'center', marginBottom: 26 },
   orbitCore: { width: 48, height: 48, borderRadius: 30, backgroundColor: t.violet, alignItems: 'center', justifyContent: 'center' },
   orbitGlyph: { color: '#FFF', fontSize: 25, fontWeight: '900' },
@@ -1443,6 +1466,7 @@ function makeStyles(t: OrynPalette) {
   linkRow: { alignItems: 'center', marginTop: 14 },
   linkText: { color: t.violet2, fontSize: 10, fontWeight: '800' },
   privacyText: { color: t.dim, fontSize: 9, lineHeight: 14, textAlign: 'center', marginTop: 18 },
+  passwordToggle: { color: t.violet2, fontSize: 8, fontWeight: '900', letterSpacing: 1, paddingLeft: 10 },
 
   /* Dashboard shell — mirrors CloudOnlyApp Sidebar/TopBar */
   appShell: { flex: 1, flexDirection: 'row', backgroundColor: t.bg },

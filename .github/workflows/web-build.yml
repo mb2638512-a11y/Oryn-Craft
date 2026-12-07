@@ -2,7 +2,7 @@ name: ORYN Craft web build
 
 on:
   push:
-    branches: [web, testing, web-responsive]
+    branches: [web, testing, web-responsive, firebase-auth-provider-separation]
   workflow_dispatch:
 
 permissions:
@@ -38,6 +38,8 @@ jobs:
           echo "Expo SDK 56 SQLite WASM asset restored."
       - name: Validate TypeScript
         run: npm run typecheck
+      - name: Validate Cloudflare media Worker syntax
+        run: node --check cloudflare/oryn-craft-media/worker.js
       - name: Export browser app
         run: npm run web:build
       - name: Verify static web output and security headers

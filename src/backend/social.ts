@@ -13,7 +13,7 @@ export type PublishPromptInput = {
 };
 
 export async function publishPrompt(input: PublishPromptInput) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in before publishing.');
   const { data, error } = await supabase.from('creator_posts').insert({
@@ -31,7 +31,7 @@ export async function publishPrompt(input: PublishPromptInput) {
 }
 
 export async function getPublicFeed(limit = 30, from = 0) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const { data: posts, error } = await supabase.from('creator_posts')
     .select('*').eq('visibility', 'public')
     .order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, from + limit - 1);
@@ -46,7 +46,7 @@ export async function getPublicFeed(limit = 30, from = 0) {
 }
 
 export async function getFollowingFeed(limit = 30, from = 0) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in to view your following feed.');
   const { data: follows, error: followError } = await supabase
@@ -66,7 +66,7 @@ export async function getFollowingFeed(limit = 30, from = 0) {
 }
 
 export async function followCreator(creatorId: string) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in to follow creators.');
   if (userId === creatorId) throw new Error('You cannot follow yourself.');
@@ -75,7 +75,7 @@ export async function followCreator(creatorId: string) {
 }
 
 export async function unfollowCreator(creatorId: string) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in to unfollow creators.');
   const { error } = await supabase.from('follows').delete()
@@ -84,7 +84,7 @@ export async function unfollowCreator(creatorId: string) {
 }
 
 export async function togglePostLike(postId: string, liked: boolean) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in to like posts.');
   const query = supabase.from('post_likes');
@@ -98,7 +98,7 @@ export async function addPostComment(postId: string, body: string) {
   const normalizedBody = body.trim();
   if (!normalizedBody) throw new Error('Comment cannot be empty.');
   if (normalizedBody.length > 2000) throw new Error('Comments are limited to 2,000 characters.');
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in to comment.');
   const { data, error } = await supabase.from('post_comments')
@@ -109,7 +109,7 @@ export async function addPostComment(postId: string, body: string) {
 }
 
 export async function createBoard(title: string, description = '', visibility: 'public' | 'private' = 'private') {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in to create boards.');
   const { data, error } = await supabase.from('boards')
@@ -147,7 +147,7 @@ function cloudinaryPublicIdFromUrl(value: string): string | null {
 }
 
 export async function uploadCreatorMedia(uri: string, fileName: string, contentType: string, folder: CreatorMediaFolder = 'creator-posts'): Promise<CreatorMediaUpload> {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const identity = await getCurrentAppIdentity();
   if (!identity) throw new Error('Sign in before uploading media.');
   const session = { user: { id: identity.id }, access_token: identity.accessToken };
@@ -235,7 +235,7 @@ export type BlompUploadProgress = { loaded: number; total: number; percent: numb
 export type BlompUploadSession = { key: string; upload_id: string; parts: Array<{ part_number: number; etag: string }> };
 
 async function currentBlompSession() {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const identity = await getCurrentAppIdentity();
   if (!identity) throw new Error('Sign in before using cloud storage.');
   return { supabase, session: { user: { id: identity.id }, access_token: identity.accessToken } };
@@ -353,7 +353,7 @@ export async function deleteBlompFile(file: Pick<BlompStoredFile, 'id' | 'object
 
 export async function deleteCreatorMedia(assetPath: string, resourceType: 'image' | 'video' | 'raw' = 'image') {
   if (!assetPath) return;
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const identity = await getCurrentAppIdentity();
   if (!identity) throw new Error('Sign in before deleting media.');
   const session = { user: { id: identity.id }, access_token: identity.accessToken };
@@ -377,7 +377,7 @@ export async function deleteCreatorMedia(assetPath: string, resourceType: 'image
 }
 
 export async function addPostToBoard(boardId: string, postId: string) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in before saving to a board.');
   const { error } = await supabase.from('board_posts').insert({
@@ -399,7 +399,7 @@ export async function getPostComments(postId: string) {
 }
 
 export async function updateCreatorPost(postId: string, changes: { title: string; prompt_body: string; category: string; visibility: 'public' | 'unlisted' | 'private' }) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in before editing a post.');
   const { data: current, error: readError } = await supabase.from('creator_posts')
@@ -422,7 +422,7 @@ export async function updateCreatorPost(postId: string, changes: { title: string
 }
 
 export async function deleteCreatorPost(postId: string) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in before deleting a post.');
   const { data: current, error: readError } = await supabase.from('creator_posts')
@@ -456,7 +456,7 @@ export async function getPostMetrics(postIds: string[]) {
 
 
 export async function getMyCreatorPosts(limit = 30, from = 0) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const userId = await getCurrentAppUserId();
   if (!userId) throw new Error('Sign in to view your posts.');
   const { data: posts, error } = await supabase.from('creator_posts')
@@ -473,7 +473,7 @@ export async function getMyCreatorPosts(limit = 30, from = 0) {
 
 
 export async function getCreatorProfile(creatorId: string) {
-  const supabase = getSupabase();
+  const supabase = getSupabase() as any;
   const { data: profile, error: profileError } = await supabase.from('profiles')
     .select('id, username, display_name, bio, avatar_path')
     .eq('id', creatorId).maybeSingle();

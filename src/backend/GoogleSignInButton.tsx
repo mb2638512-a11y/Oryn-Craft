@@ -95,7 +95,7 @@ function ConfiguredGoogleSignInButton({
         if (Platform.OS === 'web') {
           setBusy(true);
           void signInWithGooglePopup()
-            .catch(error => onError?.(error instanceof Error ? error : new Error(String(error))))
+            .catch(error => onError?.(friendlyGoogleError(error)))
             .finally(() => setBusy(false));
         } else {
           void promptAsync();

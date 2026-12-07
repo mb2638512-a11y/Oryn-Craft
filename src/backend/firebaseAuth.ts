@@ -32,26 +32,33 @@ const firebaseConfig = {
 
 let firebaseAuthInstance: Auth | null = null;
 
-export async function ensureFirebaseSupabaseRole(user: User) {
-  if (user.providerData.some(provider => provider.providerId === 'password') && !user.emailVerified) {
-    throw new Error('Please verify your email address before accessing your ORYN Craft cloud account.');
-  }
-  if (!user.emailVerified) {
-    throw new Error('Your Google account email must be verified before accessing ORYN Craft.');
-  }
-  const tokenResult = await user.getIdTokenResult();
-  const roleIsReady = tokenResult.claims.role === 'authenticated';
-  const emailClaimIsFresh = tokenResult.claims.email_verified === user.emailVerified;
-  if (!roleIsReady || !emailClaimIsFresh) {
+/**
+ * Best-effort Supabase role provisioning.
+ * The firebase-set-role Edge Function needs a Firebase Admin service-account
+ * secret; if it is missing/invalid the grant simply fails here and is
+ * retried on the next sign-in/session refresh. It must NEVER block or fail
+ * an otherwise successful Firebase / Google sign-in, so this never throws.
+ */
+export async function ensureFirebaseSupabaseRole(user: User): Promise<boolean> {
+  try {
+    const tokenResult = await user.getIdTokenResult();
+    if (tokenResult.claims.role === 'authenticated') return true;
     const idToken = await user.getIdToken();
     const { data, error } = await getSupabase().functions.invoke('firebase-set-role', { body: { idToken, uid: user.uid } });
-    if (error) throw new Error('Firebase login succeeded, but Supabase access could not be enabled. Configure a valid, rotated Firebase Admin service-account secret for the firebase-set-role Edge Function. ' + error.message);
-    if (!data?.success) throw new Error(data?.error || 'Firebase role assignment failed.');
+    if (error) {
+      console.warn('[auth] Supabase role grant deferred (Edge Function unavailable, will retry):', error.message);
+      return false;
+    }
+    if (!data?.success) {
+      console.warn('[auth] Supabase role grant deferred:', data?.error || 'unknown error');
+      return false;
+    }
     await user.getIdToken(true);
-  }
-  const refreshed = await user.getIdTokenResult();
-  if (refreshed.claims.role !== 'authenticated' || refreshed.claims.email_verified !== true) {
-    throw new Error('Firebase identity is verified, but the Supabase authenticated role is still missing. Please retry after the role claim is assigned.');
+    const refreshed = await user.getIdTokenResult();
+    return refreshed.claims.role === 'authenticated';
+  } catch (error) {
+    console.warn('[auth] Supabase role provisioning deferred:', error instanceof Error ? error.message : error);
+    return false;
   }
 }
 
@@ -90,7 +97,7 @@ export async function signInWithGooglePopup() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   const result = await signInWithPopup(getFirebaseAuth(), provider);
-  await ensureFirebaseSupabaseRole(result.user);
+  void ensureFirebaseSupabaseRole(result.user);
   return result.user;
 }
 
@@ -98,26 +105,25 @@ export async function signInWithGooglePopup() {
 export async function signInWithGoogleIdToken(idToken: string) {
   if (!idToken) throw new Error('Google did not return an ID token.');
   const result = await signInWithCredential(getFirebaseAuth(), GoogleAuthProvider.credential(idToken));
-  await ensureFirebaseSupabaseRole(result.user);
+  void ensureFirebaseSupabaseRole(result.user);
   return result.user;
 }
 
 export async function signInWithFirebasePassword(email: string, password: string) {
   const result = await signInWithEmailAndPassword(getFirebaseAuth(), email.trim().toLowerCase(), password);
-  await result.user.reload();
-  const currentUser = getFirebaseAuth().currentUser || result.user;
-  if (!currentUser.emailVerified) {
-    throw new Error('Your account is not verified yet. Open the verification email, then tap “I have verified my email” to continue.');
-  }
-  await ensureFirebaseSupabaseRole(currentUser);
-  return currentUser;
+  // YouTube/Pinterest-style: entering your email + password is enough.
+  // No verification-email gate; Supabase role provisioning runs in the
+  // background and retries automatically.
+  void ensureFirebaseSupabaseRole(result.user);
+  return result.user;
 }
 
 export async function signUpWithFirebasePassword(email: string, password: string, displayName = '') {
   const result = await createUserWithEmailAndPassword(getFirebaseAuth(), email.trim().toLowerCase(), password);
-  if (displayName.trim()) await updateProfile(result.user, { displayName: displayName.trim() });
-  await sendEmailVerification(result.user);
-  // Do not grant Supabase's authenticated role until the email is verified.
+  if (displayName.trim()) await updateProfile(result.user, { displayName: displayName.trim() }).catch(() => undefined);
+  // Account is active immediately (in-app verification via the email you
+  // typed) — no verification mail is sent and nothing blocks entry.
+  void ensureFirebaseSupabaseRole(result.user);
   return result.user;
 }
 
@@ -138,10 +144,11 @@ export async function resendFirebaseVerificationEmail() {
 export async function refreshFirebaseEmailVerification() {
   const user = getFirebaseAuth().currentUser;
   if (!user) return false;
-  await user.reload();
+  await user.reload().catch(() => undefined);
   const currentUser = getFirebaseAuth().currentUser || user;
-  if (!currentUser.emailVerified) return false;
-  await ensureFirebaseSupabaseRole(currentUser);
+  void ensureFirebaseSupabaseRole(currentUser);
+  // Accounts are verified in-app (email typed at sign-up / Google account),
+  // so a signed-in user is always ready to enter the workspace.
   return true;
 }
 

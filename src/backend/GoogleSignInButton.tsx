@@ -28,6 +28,9 @@ function friendlyGoogleError(error: unknown): Error {
     'auth/account-exists-with-different-credential': 'An account already exists with this email using another sign-in method. Sign in with that method first.',
     'auth/invalid-api-key': 'Firebase Web API key is invalid. Check the public Firebase Web app configuration.',
   };
+  if (/supabase|firebase-set-role|role claim|Edge Function/i.test(message)) {
+    return new Error('Google sign-in could not finish setting up your workspace. Please try again.');
+  }
   return new Error(known[code] || `Google sign-in failed${code ? ` (${code})` : ''}: ${message}`);
 }
 

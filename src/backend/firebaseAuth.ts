@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { getSupabase } from './client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
@@ -66,6 +67,7 @@ export async function signInWithGooglePopup() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   const result = await signInWithPopup(getFirebaseAuth(), provider);
+  await ensureSupabaseRole(result.user);
   return result.user;
 }
 
@@ -85,6 +87,7 @@ export async function signUpWithFirebasePassword(email: string, password: string
   const result = await createUserWithEmailAndPassword(getFirebaseAuth(), email.trim(), password);
   if (displayName.trim()) await updateProfile(result.user, { displayName: displayName.trim() });
   await sendEmailVerification(result.user);
+  await ensureSupabaseRole(result.user);
   return result.user;
 }
 

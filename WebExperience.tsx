@@ -122,7 +122,7 @@ export default function WebExperience() {
       {authPage ? <ScrollView contentContainerStyle={[s.authPage, mobile && {padding:20,gap:28,flexDirection:"column",alignItems:"stretch"}]}>
         <View style={s.authVisual}>
           <View style={s.eyebrow}><View style={s.dot}/><Text style={s.eyebrowText}>A PRIVATE SPACE FOR YOUR CREATIVE WORK</Text></View>
-          <Text style={s.authTitle}>Your ideas, organised.{"\n"}always close.</Text>
+          <Text style={s.authTitle}>Your ideas, organised.{"\n"}Your work, always close.</Text>
           <Text style={s.authCopy}>Keep prompts, images, videos and collections together. Start with a private draft, then publish only what you want to share.</Text>
           <View style={s.authPoints}><Text style={s.point}>✦  Private cloud drafts</Text><Text style={s.point}>✦  One account across devices</Text><Text style={s.point}>✦  Publish when you are ready</Text></View>
         </View>

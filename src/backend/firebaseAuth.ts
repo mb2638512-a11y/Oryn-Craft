@@ -67,7 +67,7 @@ export async function signInWithGooglePopup() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   const result = await signInWithPopup(getFirebaseAuth(), provider);
-  await ensureSupabaseRole(result.user);
+  await ensureFirebaseSupabaseRole(result.user);
   return result.user;
 }
 
@@ -75,7 +75,8 @@ export async function signInWithGooglePopup() {
 export async function signInWithGoogleIdToken(idToken: string) {
   if (!idToken) throw new Error('Google did not return an ID token.');
   const result = await signInWithCredential(getFirebaseAuth(), GoogleAuthProvider.credential(idToken));
-  return { firebaseUser: result.user };
+  await ensureFirebaseSupabaseRole(result.user);
+  return result.user;
 }
 
 export async function signInWithFirebasePassword(email: string, password: string) {

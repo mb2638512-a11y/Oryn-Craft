@@ -1,7 +1,9 @@
-import { getFirebaseAuth, signInWithFirebasePassword, signUpWithFirebasePassword } from './firebaseAuth';
+import { getFirebaseAuth, signInWithFirebasePassword, signUpWithFirebasePassword, ensureFirebaseSupabaseRole } from './firebaseAuth';
 import { getSupabase } from './client';
 export async function ensureOwnProfile() {
-  if (!getFirebaseAuth().currentUser) return null;
+  const user = getFirebaseAuth().currentUser;
+  if (!user) return null;
+  await ensureFirebaseSupabaseRole(user);
   const { data, error } = await getSupabase().rpc('get_or_create_app_user_id');
   if (error) throw error;
   return String(data);
@@ -21,5 +23,6 @@ export async function getCurrentSession() {
   const user = getFirebaseAuth().currentUser;
   if (!user) return null;
   const profileId = await ensureOwnProfile();
+  if (!profileId) return null;
   return { user: { id: profileId, email: user.email, user_metadata: { display_name: user.displayName, avatar_url: user.photoURL } } };
 }

@@ -175,9 +175,9 @@ export default function WebExperience() {
         <View style={s.featureSection}>
           <Text style={s.sectionKicker}>THE TOOLS YOUR IDEAS NEED</Text><Text style={s.sectionTitle}>From first draft to shared inspiration.</Text>
           <View style={[s.features,{flexDirection:mobile?'column':'row'}]}>
-            <Feature icon="✦" title="A library you can shape" body="Organise prompts with categories, tags, collections and favourites. Keep useful revisions together."/>
-            <Feature icon="↗" title="Keep media with the prompt" body="Add image and video references to a prompt, then return to it from web or Android."/>
-            <Feature icon="◎" title="Share when you are ready" body="Turn a private draft into a community post when you decide it is ready."/>
+            <Feature styles={s} icon="✦" title="A library you can shape" body="Organise prompts with categories, tags, collections and favourites. Keep useful revisions together."/>
+            <Feature styles={s} icon="↗" title="Keep media with the prompt" body="Add image and video references to a prompt, then return to it from web or Android."/>
+            <Feature styles={s} icon="◎" title="Share when you are ready" body="Turn a private draft into a community post when you decide it is ready."/>
           </View>
         </View>
         <View style={s.bottomCta}><Text style={s.bottomTitle}>Give your next idea a place to grow.</Text><Text style={s.bottomCopy}>Save your first prompt, add a reference, and build a library around the way you create.</Text><Pressable onPress={() => setAuthPage(true)} style={s.primaryButton}><Text style={s.primaryText}>Create your free library  →</Text></Pressable></View>
@@ -193,11 +193,11 @@ export default function WebExperience() {
   ];
   return <View style={s.appShell}>
     {mobile ? <View style={s.mobileTop}><Pressable style={s.brand} onPress={()=>setSection('workspace')}><View style={s.logoMark}><SvgXml xml={brandLogo} width={38} height={38}/></View><Text style={s.brandName}>ORYN CRAFT</Text></Pressable><View style={{flexDirection:"row",alignItems:"center",gap:8}}><ThemeToggle compact/><Pressable onPress={()=>setMenuOpen(v=>!v)} style={s.menuButton}><Text style={s.menuGlyph}>{menuOpen?'×':'☰'}</Text></Pressable></View></View> : null}
-    {mobile && menuOpen ? <View style={s.mobileMenu}>{items.map(item=><NavButton key={item.id} item={item} active={section===item.id} onPress={()=>{setSection(item.id);setMenuOpen(false)}} compact={false}/>)}<Pressable onPress={signOut} style={s.signOut}><Text style={s.signOutText}>↪  Sign out</Text></Pressable></View> : null}
+    {mobile && menuOpen ? <View style={s.mobileMenu}>{items.map(item=><NavButton styles={s} key={item.id} item={item} active={section===item.id} onPress={()=>{setSection(item.id);setMenuOpen(false)}} compact={false}/>)}<Pressable onPress={signOut} style={s.signOut}><Text style={s.signOutText}>↪  Sign out</Text></Pressable></View> : null}
     {!mobile ? <View style={[s.sidebar,{width:compact?82:248}]}>
       <Pressable style={[s.brand,s.sideBrand]} onPress={()=>setSection('workspace')}><View style={s.logoMark}><SvgXml xml={brandLogo} width={38} height={38}/></View>{!compact?<View><Text style={s.brandName}>ORYN CRAFT</Text><Text style={s.brandSub}>CREATOR CLOUD</Text></View>:null}</Pressable>
       {!compact?<Text style={s.sideLabel}>YOUR SPACE</Text>:null}
-      {items.map(item=><NavButton key={item.id} item={item} active={section===item.id} onPress={()=>setSection(item.id)} compact={compact}/>)}
+      {items.map(item=><NavButton styles={s} key={item.id} item={item} active={section===item.id} onPress={()=>setSection(item.id)} compact={compact}/>)}
       <View style={{flex:1}}/>
       {!compact?<View style={s.sideTip}><Text style={s.sideTipIcon}>✧</Text><Text style={s.sideTipTitle}>Keep creating.</Text><Text style={s.sideTipCopy}>Your ideas are saved to your cloud library.</Text></View>:null}
       <View style={s.sideUser}><View style={s.userAvatar}><Text style={s.userAvatarText}>{(session.user.email||'M').slice(0,1).toUpperCase()}</Text></View>{!compact?<View style={{flex:1}}><Text numberOfLines={1} style={s.userEmail}>{session.user.email}</Text><Text style={s.userPlan}>FREE ACCOUNT</Text></View>:null}<Pressable onPress={signOut}><Text style={s.signOutIcon}>↪</Text></Pressable></View>
@@ -205,16 +205,16 @@ export default function WebExperience() {
     <View style={s.appMain}>
       {!mobile?<View style={s.appTopbar}><View><Text style={s.appTopTitle}>{items.find(i=>i.id===section)?.label}</Text><Text style={s.appTopSub}>Your prompts and creator community, together.</Text></View><View style={s.topbarRight}><ThemeToggle compact/><View style={s.syncPill}><View style={s.dot}/><Text style={s.syncText}>CLOUD CONNECTED</Text></View><View style={s.userAvatar}><Text style={s.userAvatarText}>{(session.user.email||'M').slice(0,1).toUpperCase()}</Text></View></View></View>:null}
       <View style={s.appContent}>{section==='workspace'?<CloudOnlyApp/>:<AccountHub dark={dark} localPrompts={[]} openProfile={section==='profile'}/>}</View>
-      {mobile?<View style={s.bottomNav}>{items.map(item=><NavButton key={item.id} item={item} active={section===item.id} onPress={()=>setSection(item.id)} compact={false}/>)}</View>:null}
+      {mobile?<View style={s.bottomNav}>{items.map(item=><NavButton styles={s} key={item.id} item={item} active={section===item.id} onPress={()=>setSection(item.id)} compact={false}/>)}</View>:null}
     </View>
   </View>;
 }
 
-function Feature({icon,title,body}:{icon:string;title:string;body:string}) {
-  return <View style={s.featureCard}><View style={s.featureIcon}><Text style={s.featureIconText}>{icon}</Text></View><Text style={s.featureTitle}>{title}</Text><Text style={s.featureBody}>{body}</Text></View>;
+function Feature({icon,title,body,styles}:{icon:string;title:string;body:string;styles:any}) {
+  return <View style={styles.featureCard}><View style={styles.featureIcon}><Text style={styles.featureIconText}>{icon}</Text></View><Text style={styles.featureTitle}>{title}</Text><Text style={styles.featureBody}>{body}</Text></View>;
 }
-function NavButton({item,active,onPress,compact}:{item:{id:string;label:string;icon:string};active:boolean;onPress:()=>void;compact:boolean}) {
-  return <Pressable onPress={onPress} style={[s.navItem,active&&s.navActive,compact&&s.navCompact]}><Text style={[s.navIcon,active&&s.navIconActive]}>{item.icon}</Text>{!compact?<Text style={[s.navLabel,active&&s.navLabelActive]}>{item.label}</Text>:null}{active&&!compact?<View style={s.navIndicator}/>:null}</Pressable>;
+function NavButton({item,active,onPress,compact,styles}:{item:{id:string;label:string;icon:string};active:boolean;onPress:()=>void;compact:boolean;styles:any}) {
+  return <Pressable onPress={onPress} style={[styles.navItem,active&&styles.navActive,compact&&styles.navCompact]}><Text style={[styles.navIcon,active&&styles.navIconActive]}>{item.icon}</Text>{!compact?<Text style={[styles.navLabel,active&&styles.navLabelActive]}>{item.label}</Text>:null}{active&&!compact?<View style={styles.navIndicator}/>:null}</Pressable>;
 }
 
 const darkStyles=StyleSheet.create({

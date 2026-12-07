@@ -20,7 +20,7 @@ export default function GoogleSignInButton({ onError, label = 'Continue with Goo
   const handled = useRef(false);
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID,
+    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1098279396877-l9n51s7q0imb9a9pndh0e0p4085c81to.apps.googleusercontent.com',
     scopes: ['openid', 'profile', 'email'],
   }, { native: 'oryn-craft:/oauthredirect' });
 

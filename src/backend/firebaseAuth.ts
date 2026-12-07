@@ -23,11 +23,11 @@ import {
 } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || 'AIzaSyBPq_LdJXOulSTe6GftTnGM44URVBwzbOs',
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || 'adnantahirorg.firebaseapp.com',
   projectId: 'adnantahirorg',
-  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
-  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || '1:1098279396877:web:63281e6a146b0647125744',
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '1098279396877',
 };
 
 let firebaseAuthInstance: Auth | null = null;

@@ -1,4 +1,5 @@
 import { getSupabase } from './client';
+import { getCurrentAppIdentity, getCurrentAppUserId } from './appIdentity';
 import * as FileSystem from 'expo-file-system/legacy';
 
 export type PublishPromptInput = {
@@ -13,10 +14,10 @@ export type PublishPromptInput = {
 
 export async function publishPrompt(input: PublishPromptInput) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in before publishing.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in before publishing.');
   const { data, error } = await supabase.from('creator_posts').insert({
-    user_id: user.id,
+    user_id: userId,
     title: input.title.trim(),
     prompt_body: input.prompt_body,
     category: input.category || 'Other',
@@ -46,10 +47,10 @@ export async function getPublicFeed(limit = 30, from = 0) {
 
 export async function getFollowingFeed(limit = 30, from = 0) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in to view your following feed.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in to view your following feed.');
   const { data: follows, error: followError } = await supabase
-    .from('follows').select('following_id').eq('follower_id', user.id);
+    .from('follows').select('following_id').eq('follower_id', userId);
   if (followError) throw followError;
   const ids = (follows || []).map((item) => item.following_id);
   if (!ids.length) return [];
@@ -66,30 +67,30 @@ export async function getFollowingFeed(limit = 30, from = 0) {
 
 export async function followCreator(creatorId: string) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in to follow creators.');
-  if (user.id === creatorId) throw new Error('You cannot follow yourself.');
-  const { error } = await supabase.from('follows').insert({ follower_id: user.id, following_id: creatorId });
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in to follow creators.');
+  if (userId === creatorId) throw new Error('You cannot follow yourself.');
+  const { error } = await supabase.from('follows').insert({ follower_id: userId, following_id: creatorId });
   if (error && error.code !== '23505') throw error;
 }
 
 export async function unfollowCreator(creatorId: string) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in to unfollow creators.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in to unfollow creators.');
   const { error } = await supabase.from('follows').delete()
-    .eq('follower_id', user.id).eq('following_id', creatorId);
+    .eq('follower_id', userId).eq('following_id', creatorId);
   if (error) throw error;
 }
 
 export async function togglePostLike(postId: string, liked: boolean) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in to like posts.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in to like posts.');
   const query = supabase.from('post_likes');
   const result = liked
-    ? await query.delete().eq('post_id', postId).eq('user_id', user.id)
-    : await query.insert({ post_id: postId, user_id: user.id });
+    ? await query.delete().eq('post_id', postId).eq('user_id', userId)
+    : await query.insert({ post_id: postId, user_id: userId });
   if (result.error) throw result.error;
 }
 
@@ -98,10 +99,10 @@ export async function addPostComment(postId: string, body: string) {
   if (!normalizedBody) throw new Error('Comment cannot be empty.');
   if (normalizedBody.length > 2000) throw new Error('Comments are limited to 2,000 characters.');
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in to comment.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in to comment.');
   const { data, error } = await supabase.from('post_comments')
-    .insert({ post_id: postId, user_id: user.id, body: normalizedBody })
+    .insert({ post_id: postId, user_id: userId, body: normalizedBody })
     .select().single();
   if (error) throw error;
   return data;
@@ -109,10 +110,10 @@ export async function addPostComment(postId: string, body: string) {
 
 export async function createBoard(title: string, description = '', visibility: 'public' | 'private' = 'private') {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in to create boards.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in to create boards.');
   const { data, error } = await supabase.from('boards')
-    .insert({ user_id: user.id, title: title.trim(), description, visibility })
+    .insert({ user_id: userId, title: title.trim(), description, visibility })
     .select().single();
   if (error) throw error;
   return data;
@@ -147,8 +148,9 @@ function cloudinaryPublicIdFromUrl(value: string): string | null {
 
 export async function uploadCreatorMedia(uri: string, fileName: string, contentType: string, folder: CreatorMediaFolder = 'creator-posts'): Promise<CreatorMediaUpload> {
   const supabase = getSupabase();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user || !session.access_token) throw new Error('Sign in before uploading media.');
+  const identity = await getCurrentAppIdentity();
+  if (!identity) throw new Error('Sign in before uploading media.');
+  const session = { user: { id: identity.id }, access_token: identity.accessToken };
   const allowedTypes = new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm']);
   if (!allowedTypes.has(contentType)) throw new Error('This media format is not supported by creator uploads.');
   const response = await fetch(uri);
@@ -157,6 +159,29 @@ export async function uploadCreatorMedia(uri: string, fileName: string, contentT
   const maxBytes = contentType.startsWith('video/') ? 100 * 1024 * 1024 : 10 * 1024 * 1024;
   if (blob.size > maxBytes) throw new Error('Cloudinary upload limit exceeded for this file type.');
   const resourceType = contentType.startsWith('video/') ? 'video' : 'image';
+  if (folder === 'studio-attachments') {
+    const signed = await mediaWorkerRequest('/s3/sign', session.access_token, {
+      filename: fileName || 'prompt-attachment', contentType, size: blob.size, folder,
+    });
+    const stored = await fetch(signed.upload_url, {
+      method: 'PUT', headers: { 'Content-Type': contentType }, body: blob,
+    });
+    if (!stored.ok) throw new Error('Cloud attachment upload failed (' + stored.status + ').');
+    const { error: indexError } = await (supabase as any).from('blomp_objects').insert({
+      user_id: session.user.id, object_key: signed.key, file_name: fileName || 'prompt-attachment',
+      content_type: contentType, bytes: blob.size,
+    });
+    if (indexError) {
+      try { await mediaWorkerRequest('/s3/objects', session.access_token, { key: signed.key }, 'DELETE'); } catch {}
+      throw new Error('Attachment uploaded but its cloud index could not be saved: ' + indexError.message);
+    }
+    const download = await mediaWorkerRequest('/s3/download', session.access_token, { key: signed.key });
+    return {
+      path: 'blomp:' + signed.key, public_id: 'blomp:' + signed.key,
+      url: download.download_url, type: resourceType, name: fileName,
+      bytes: blob.size,
+    };
+  }
   const signed = await mediaWorkerRequest('/sign', session.access_token, { folder, fileName, contentType, resourceType });
   const form = new FormData();
   form.append('file', blob as any, fileName || 'upload');
@@ -184,7 +209,7 @@ export async function uploadCreatorMedia(uri: string, fileName: string, contentT
     height: uploaded.height || null,
     duration: uploaded.duration || null,
   };
-  const { error: recordError } = await supabase.from('media_assets').insert(record);
+  const { error: recordError } = await (supabase as any).from('media_assets').insert(record);
   if (recordError) {
     try { await mediaWorkerRequest('/assets', session.access_token, { public_id: uploaded.public_id, resource_type: uploaded.resource_type || resourceType }, 'DELETE'); } catch {}
     throw new Error('Media uploaded but its secure ownership record could not be saved: ' + recordError.message);
@@ -211,9 +236,9 @@ export type BlompUploadSession = { key: string; upload_id: string; parts: Array<
 
 async function currentBlompSession() {
   const supabase = getSupabase();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user || !session.access_token) throw new Error('Sign in before using cloud storage.');
-  return { supabase, session };
+  const identity = await getCurrentAppIdentity();
+  if (!identity) throw new Error('Sign in before using cloud storage.');
+  return { supabase, session: { user: { id: identity.id }, access_token: identity.accessToken } };
 }
 
 /** Upload any file size supported by the 40 GB account using S3 multipart chunks. */
@@ -284,7 +309,7 @@ export async function uploadBlompFile(
     key: initiated.key, upload_id: initiated.upload_id, parts: uploadedParts.sort((a,b)=>a.part_number-b.part_number),
   });
   onSession?.(null);
-  const { error: recordError } = await supabase.from('blomp_objects').insert({
+  const { error: recordError } = await (supabase as any).from('blomp_objects').insert({
     user_id: session.user.id, object_key: initiated.key, file_name: fileName || 'upload.bin',
     content_type: mime, bytes: fileSize,
   });
@@ -302,7 +327,7 @@ export async function abortBlompUpload(sessionInfo: BlompUploadSession) {
 
 export async function listBlompFiles(): Promise<BlompStoredFile[]> {
   const { supabase } = await currentBlompSession();
-  const { data, error } = await supabase.from('blomp_objects').select('id, object_key, file_name, content_type, bytes, created_at').order('created_at', { ascending: false });
+  const { data, error } = await (supabase as any).from('blomp_objects').select('id, object_key, file_name, content_type, bytes, created_at').order('created_at', { ascending: false });
   if (error) throw error;
   return (data || []) as BlompStoredFile[];
 }
@@ -322,17 +347,22 @@ export async function getBlompDownloadUrl(assetPath: string): Promise<string> {
 export async function deleteBlompFile(file: Pick<BlompStoredFile, 'id' | 'object_key'>) {
   const { supabase, session } = await currentBlompSession();
   await mediaWorkerRequest('/s3/objects', session.access_token, { key: file.object_key }, 'DELETE');
-  const { error } = await supabase.from('blomp_objects').delete().eq('id', file.id).eq('user_id', session.user.id);
+  const { error } = await (supabase as any).from('blomp_objects').delete().eq('id', file.id).eq('user_id', session.user.id);
   if (error) throw error;
 }
 
 export async function deleteCreatorMedia(assetPath: string, resourceType: 'image' | 'video' | 'raw' = 'image') {
   if (!assetPath) return;
   const supabase = getSupabase();
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session?.user || !session.access_token) throw new Error('Sign in before deleting media.');
+  const identity = await getCurrentAppIdentity();
+  if (!identity) throw new Error('Sign in before deleting media.');
+  const session = { user: { id: identity.id }, access_token: identity.accessToken };
   if (assetPath.startsWith('blomp:')) {
-    await mediaWorkerRequest('/s3/objects', session.access_token, { key: assetPath.slice('blomp:'.length) }, 'DELETE');
+    const key = assetPath.slice('blomp:'.length);
+    await mediaWorkerRequest('/s3/objects', session.access_token, { key }, 'DELETE');
+    const { error } = await (supabase as any).from('blomp_objects').delete()
+      .eq('user_id', session.user.id).eq('object_key', key);
+    if (error) throw error;
     return;
   }
   if (!assetPath.startsWith('http') && assetPath.startsWith(session.user.id + '/')) {
@@ -342,18 +372,18 @@ export async function deleteCreatorMedia(assetPath: string, resourceType: 'image
   }
   const publicId = cloudinaryPublicIdFromUrl(assetPath) || assetPath;
   await mediaWorkerRequest('/assets', session.access_token, { public_id: publicId, resource_type: resourceType }, 'DELETE');
-  const { error } = await supabase.from('media_assets').delete().eq('owner_id', session.user.id).eq('public_id', publicId);
+  const { error } = await (supabase as any).from('media_assets').delete().eq('owner_id', session.user.id).eq('public_id', publicId);
   if (error) throw error;
 }
 
 export async function addPostToBoard(boardId: string, postId: string) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in before saving to a board.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in before saving to a board.');
   const { error } = await supabase.from('board_posts').insert({
     board_id: boardId,
     post_id: postId,
-    added_by: user.id,
+    added_by: userId,
   });
   if (error && error.code !== '23505') throw error;
 }
@@ -370,10 +400,10 @@ export async function getPostComments(postId: string) {
 
 export async function updateCreatorPost(postId: string, changes: { title: string; prompt_body: string; category: string; visibility: 'public' | 'unlisted' | 'private' }) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in before editing a post.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in before editing a post.');
   const { data: current, error: readError } = await supabase.from('creator_posts')
-    .select('media').eq('id', postId).eq('user_id', user.id).single();
+    .select('media').eq('id', postId).eq('user_id', userId).single();
   if (readError) throw readError;
   const media = Array.isArray(current.media) ? current.media as Array<{path?:string;type?:'image'|'video'}> : [];
   const mediaPaths = media.filter((item): item is {path:string;type?:'image'|'video'} => Boolean(item.path));
@@ -387,20 +417,20 @@ export async function updateCreatorPost(postId: string, changes: { title: string
     visibility: changes.visibility,
     ...(changes.visibility === 'private' ? { media: [] } : {}),
     updated_at: new Date().toISOString(),
-  }).eq('id', postId).eq('user_id', user.id);
+  }).eq('id', postId).eq('user_id', userId);
   if (error) throw error;
 }
 
 export async function deleteCreatorPost(postId: string) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in before deleting a post.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in before deleting a post.');
   const { data: current, error: readError } = await supabase.from('creator_posts')
-    .select('media').eq('id', postId).eq('user_id', user.id).single();
+    .select('media').eq('id', postId).eq('user_id', userId).single();
   if (readError) throw readError;
   const media = Array.isArray(current.media) ? current.media as Array<{path?:string;type?:'image'|'video'}> : [];
   const mediaPaths = media.filter((item): item is {path:string;type?:'image'|'video'} => Boolean(item.path));
-  const { error } = await supabase.from('creator_posts').delete().eq('id', postId).eq('user_id', user.id);
+  const { error } = await supabase.from('creator_posts').delete().eq('id', postId).eq('user_id', userId);
   if (error) throw error;
   if (mediaPaths.length) {
     for (const item of mediaPaths) await deleteCreatorMedia(item.path, item.type === 'video' ? 'video' : 'image');
@@ -427,16 +457,16 @@ export async function getPostMetrics(postIds: string[]) {
 
 export async function getMyCreatorPosts(limit = 30, from = 0) {
   const supabase = getSupabase();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in to view your posts.');
+  const userId = await getCurrentAppUserId();
+  if (!userId) throw new Error('Sign in to view your posts.');
   const { data: posts, error } = await supabase.from('creator_posts')
-    .select('*').eq('user_id', user.id)
+    .select('*').eq('user_id', userId)
     .order('created_at', { ascending: false }).order('id', { ascending: false })
     .range(from, from + limit - 1);
   if (error) throw error;
   if (!posts?.length) return [];
   const { data: profile, error: profileError } = await supabase.from('profiles')
-    .select('id, username, display_name, avatar_path').eq('id', user.id).maybeSingle();
+    .select('id, username, display_name, avatar_path').eq('id', userId).maybeSingle();
   if (profileError) throw profileError;
   return posts.map((post) => ({ ...post, profile: profile || null }));
 }

@@ -1,4 +1,5 @@
 import { getSupabase } from './client';
+import { getCurrentAppUserId } from './appIdentity';
 
 export type CloudPrompt = {
   id: string;
@@ -26,10 +27,9 @@ export type SaveCloudPromptInput = Pick<CloudPrompt,
 function client() { return getSupabase() as any; }
 
 async function requireUser() {
-  const { data: { user }, error } = await client().auth.getUser();
-  if (error) throw error;
-  if (!user) throw new Error('Sign in to use your cloud library.');
-  return user;
+  const id = await getCurrentAppUserId();
+  if (!id) throw new Error('Sign in to use your cloud library.');
+  return { id };
 }
 
 /** Drafts are cloud records from the moment they are saved. */

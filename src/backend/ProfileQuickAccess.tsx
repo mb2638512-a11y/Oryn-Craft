@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { getSupabase, isSupabaseConfigured } from './client';
+import { getCurrentSession } from './auth';
+import { subscribeToFirebaseAuth } from './firebaseAuth';
 
 type Props = {
   dark: boolean;
@@ -22,7 +24,7 @@ export default function ProfileQuickAccess({ dark, refreshKey = 0, onPress }: Pr
     }
     try {
       const supabase = getSupabase();
-      const { data: { session } } = await supabase.auth.getSession();
+      const session = await getCurrentSession();
       if (!session?.user) {
         setAvatarUrl(null);
         setDisplayName('Sign in');
@@ -50,7 +52,7 @@ export default function ProfileQuickAccess({ dark, refreshKey = 0, onPress }: Pr
       } else {
         const metadataAvatar =
           (session.user.user_metadata?.avatar_url as string | undefined) ||
-          (session.user.user_metadata?.picture as string | undefined) || null;
+          null;
         setAvatarUrl(metadataAvatar);
       }
     } catch {
@@ -61,8 +63,7 @@ export default function ProfileQuickAccess({ dark, refreshKey = 0, onPress }: Pr
   useEffect(() => {
     if (!isSupabaseConfigured()) return;
     void refresh();
-    const { data } = getSupabase().auth.onAuthStateChange(() => { void refresh(); });
-    return () => data.subscription.unsubscribe();
+    return subscribeToFirebaseAuth(() => { void refresh(); });
   }, [refresh, refreshKey]);
 
   const initials = displayName.trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || 'U';

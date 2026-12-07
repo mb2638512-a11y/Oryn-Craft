@@ -1,40 +1,44 @@
-# ORYN Craft — one shared backend
+# ORYN Craft — shared Firebase identity and data backend
 
-ORYN Craft Web and ORYN Craft Android are two clients of the same backend deployment. They are not separate products with separate user databases.
+ORYN Craft Web and Android are two clients of the same application backend. They do not have separate user databases or identity systems.
 
 ## Canonical services
 
+- **Firebase Authentication**
+  - Sole sign-in provider for Web and Android.
+  - Google Sign-In and email/password.
+  - Email verification, password reset and Firebase-managed sessions.
+  - Firebase UID is the external identity.
 - **Supabase project:** `https://whdxuljzodbfeajmbfdt.supabase.co`
-  - One Auth tenant and user identity space
-  - One Postgres database and one migration history
-  - One set of Row Level Security (RLS) policies
-  - Shared creator profiles, posts, follows, likes, comments, boards, notifications, analytics and media ownership records
+  - Postgres application data and migrations.
+  - Creator profiles, prompt library, posts, follows, likes, comments, boards, notifications, media metadata and RLS.
+  - Firebase Third-Party Auth validates Firebase ID tokens for database/API access.
+  - Supabase Auth login/signup/OTP/Google OAuth is not used by the app.
 - **Cloudflare media Worker:** `https://oryn-craft-media.oryncraft.workers.dev`
-  - One authenticated media API used by both clients
-  - Cloudinary signing and private Blomp S3-compatible object operations
-  - Provider credentials stay in Worker secrets, never in either client
-- **Client configuration:** both clients use the same `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `EXPO_PUBLIC_MEDIA_UPLOAD_ENDPOINT` names from the shared `.env.example`.
+  - Authenticated media API for Cloudinary signing and Blomp S3-compatible object operations.
+  - Verifies Firebase ID tokens and requires a verified email.
+  - Provider credentials remain in Worker secrets.
+- **Cloudflare Pages:** `https://oryn-craft.pages.dev`
+  - Hosts the Expo Web export.
 
-## Client boundaries
+## Identity mapping
 
-- `main` is the canonical source for shared backend contracts, Supabase migrations, RLS policies, generated database types and service integrations.
-- `web` contains browser UI, routing, web build configuration and browser-specific adapters. It must not introduce a second backend, Supabase project, database schema or auth tenant.
-- `android` contains native UI, Android-specific adapters and a one-time legacy SQLite import only. Normal prompt storage and cross-device synchronization are cloud-only; no P2P or Nearby device transport is supported.
-- Both clients import shared services from `src/backend/` and target the same Supabase and Cloudflare endpoints.
+Existing app data uses UUID profile IDs. Firebase UIDs are strings, so `private.firebase_user_mappings` maps each Firebase UID to a stable `public.profiles.id` UUID.
 
-## Data and account behavior
+- `public.get_or_create_app_user_id()` creates the internal profile mapping for a verified Firebase identity.
+- `public.current_app_user_id()` resolves the current Firebase UID to its internal profile UUID for RLS.
+- App-owned foreign keys reference `public.profiles(id)`, not `auth.users(id)`. This allows Firebase-only users to own app data without creating Supabase Auth accounts.
+- Existing UUIDs and creator records are preserved.
 
-Signing in with the same ORYN Craft account on Web and Android accesses the same server-side identity and cloud records. A profile, public creator post, follow, like, comment, board or cloud media ownership record created on one client is visible to the other client when allowed by the same RLS rules.
+## Security boundaries
 
-Prompt drafts, edits, favorites, collections, versions and publication state are stored in the shared Supabase database. Saving a draft is a cloud write; publishing promotes that cloud prompt into the public creator community. Browser local storage or Android SecureStore is used only to persist authentication sessions, not prompt content. Existing Android SQLite data can be imported once through an explicit migration action; the legacy database is not silently erased.
+- Only the Supabase publishable key is shipped in clients.
+- Firebase Admin service-account JSON is stored only as the Supabase Edge Function secret `FIREBASE_SERVICE_ACCOUNT_JSON`.
+- Never put Supabase secret/service-role keys, Cloudinary API secrets or Blomp credentials in client code, `EXPO_PUBLIC_*` variables or Git.
+- Private prompt rows and versions are owner-scoped by RLS.
+- Creator profile visibility, blocks and reports are enforced by database policies.
+- The media Worker does not accept legacy Supabase Auth access tokens.
 
-## Security rules
+## Release flow
 
-- Only the Supabase publishable key may be shipped in clients.
-- Never add Supabase secret/service-role keys, Cloudinary API secrets or Blomp credentials to client code, `EXPO_PUBLIC_*` variables or Git.
-- Every client-facing table must retain appropriate RLS policies.
-- Sensitive media operations must pass through the authenticated Cloudflare Worker or an explicitly authorized Supabase policy.
-
-## Change and release flow
-
-Implement shared backend/schema changes on `main` first. Review and merge those changes into both `web` and `android` so the clients consume the same contracts. Run web and Android validation independently. Production builds/releases remain manual and happen only when explicitly requested.
+Run TypeScript, Web export, Android bundle, Worker syntax and database integration tests. Verify live Firebase sign-in, media operations and cross-client creator workflows before calling a release production-ready. Production deployment remains an explicit release action.

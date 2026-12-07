@@ -349,6 +349,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      get_or_create_app_user_id: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_creator_post_metrics: {
         Args: { p_post_ids: string[] }
         Returns: {

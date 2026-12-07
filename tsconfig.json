@@ -10,6 +10,8 @@
   },
   "include": [
     "App.tsx",
+    "WebExperience.tsx",
+    "CloudOnlyApp.tsx",
     "src/**/*.ts",
     "src/**/*.tsx"
   ],

@@ -2,6 +2,28 @@
 
 ORYN Craft is a cloud-first prompt and creator workspace. Web and Android share one Supabase backend, one account system, one Postgres database, and the same Cloudinary media service.
 
+## Platforms
+
+- **Web:** Expo + React Native Web, deployed as a single-page app. The web frontend (`WebExperience.tsx`) uses the same dark ORYN branding as the app dashboard — see [Premium UI](docs/PREMIUM_UI.md) and the shared tokens in `src/theme.ts`.
+- **Android:** Expo native application (`CloudOnlyApp.tsx`).
+- **Backend:** Supabase authentication, database and storage, shared by both platforms.
+
+## Web routing
+
+The web build uses Expo's single-page output. Public routes are handled in `WebExperience.tsx`:
+
+- `/` — landing page with a live interactive demo workspace
+- `/auth` — passwordless email authentication
+- Authenticated sessions — creator workspace dashboard
+
+Cloudflare Pages must keep SPA fallback enabled so direct visits to `/auth` load the application shell. Web sign-in uses Supabase email OTP magic links; the callback returns to the site root, where Supabase restores the session.
+
+## Branches
+
+- `main` — shared integration branch (web + Android)
+- `web` — browser experience and Cloudflare Pages deployment source
+- `android` — Android application work
+
 ## Cloud-only behavior
 
 - **Save draft:** saves directly to the authenticated user's private cloud library.

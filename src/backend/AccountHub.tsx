@@ -6,6 +6,7 @@ import type { Session } from '@supabase/supabase-js';
 import { getSupabase, isSupabaseConfigured } from './client';
 import { addPostComment, addPostToBoard, createBoard, followCreator, getFollowingFeed, getPublicFeed, getMyCreatorPosts, getCreatorProfile, publishPrompt, togglePostLike, unfollowCreator, uploadCreatorMedia, deleteCreatorMedia, getPostComments, updateCreatorPost, deleteCreatorPost } from './social';
 import { ensureOwnProfile, signInWithEmail, signOut, signUpWithEmail } from './auth';
+import { orynTheme } from '../theme';
 
 type LocalPrompt = { id:number; title:string; body:string; category:string; tags:string; negative_prompt?:string; attachments?:string };
 type Post = { id:string; user_id:string; title:string; prompt_body:string; category:string; tags:string[]; media?:Array<{url?:string;path?:string;type:'image'|'video';name?:string}>; visibility:string; created_at:string; profile?:{id:string;username?:string;display_name?:string|null;avatar_path?:string|null} };
@@ -13,7 +14,7 @@ type Props = { dark:boolean; localPrompts:LocalPrompt[]; openProfile?:boolean; o
 type AuthMode='login'|'signup'|'recover'|'reset'|'phone';
 type Notice={id:string;kind:string;created_at:string;read_at:string|null;post_id:string|null};
 
-const palette=(dark:boolean)=>({bg:dark?'#100D18':'#F6F4FA',card:dark?'#1B1725':'#FFFFFF',line:dark?'#3B324A':'#E6E0EF',text:dark?'#F7F3FC':'#211A2B',muted:dark?'#AAA1B8':'#777184',accent:dark?'#C9AEFF':'#7454B8',soft:dark?'#302441':'#F0ECF7',danger:'#D85D72',green:'#48B98B'});
+const palette=(dark:boolean)=>({bg:dark?orynTheme.bg:'#F6F4FA',card:dark?orynTheme.surface:'#FFFFFF',line:dark?orynTheme.line:'#E6E0EF',text:dark?orynTheme.text:'#211A2B',muted:dark?orynTheme.muted:'#777184',accent:dark?orynTheme.violet2:'#7454B8',soft:dark?orynTheme.soft:'#F0ECF7',danger:orynTheme.coral,green:'#48B98B'});
 const prettyError=(error:unknown)=>error instanceof Error?error.message:'Something went wrong. Please try again.';
 const callbackUrl='oryn-craft://auth/callback';
 

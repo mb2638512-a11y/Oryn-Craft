@@ -7,19 +7,15 @@ import { getSupabase } from './src/backend/client';
 import { deleteCloudPrompt, listCloudPrompts, publishCloudPrompt, saveCloudPrompt, subscribeToCloudPrompts, type CloudPrompt } from './src/backend/library';
 import { deleteCreatorMedia, deleteCreatorPost, uploadCreatorMedia } from './src/backend/social';
 import AccountHub from './src/backend/AccountHub';
+import { orynTheme as theme, categoryColor, categoryGlyph, promptCategories } from './src/theme';
 
 type CloudAttachment = CloudPrompt['attachments'][number];
 type Filter = 'all' | 'draft' | 'published' | 'favorites';
 type Tab = 'library' | 'community';
 
-const categories = ['AI', 'Coding', 'Business', 'Images', 'Videos', 'Writing', 'Marketing', 'Study', 'Productivity', 'Other'];
-const theme = {
-  bg: '#07070A', surface: '#111116', raised: '#17171E', soft: '#1D1D25', line: '#292934',
-  text: '#F8F7FC', muted: '#9B9BA8', dim: '#6F6F7C', violet: '#8B5CF6', violet2: '#B69AFF',
-  cyan: '#62E6FF', coral: '#FF7597', green: '#B8F36B', yellow: '#FFD46B',
-};
+const categories = promptCategories;
 
-export default function CloudOnlyApp() {
+export default function CloudOnlyApp({ embedded = false }: { embedded?: boolean } = {}) {
   const { width } = useWindowDimensions();
   const desktop = width >= 1100;
   const columns = width >= 1500 ? 4 : width >= 1100 ? 3 : width >= 700 ? 2 : 1;
@@ -213,16 +209,20 @@ export default function CloudOnlyApp() {
     finally { setImporting(false); }
   }
 
-  if (!session) return <AuthScreen email={email} setEmail={setEmail} busy={authBusy} onSubmit={signIn} compact={width < 760} />;
+  if (!session) {
+    // On web the shell (WebExperience) owns auth + chrome, so never flash a second login screen inside the dashboard.
+    if (embedded) return <SafeAreaView style={st.root}><StatusBar barStyle="light-content" backgroundColor={theme.bg} /><View style={st.loading}><ActivityIndicator color={theme.cyan} size="large" /><Text style={st.loadingText}>OPENING YOUR WORKSPACE…</Text></View></SafeAreaView>;
+    return <AuthScreen email={email} setEmail={setEmail} busy={authBusy} onSubmit={signIn} compact={width < 760} />;
+  }
 
   const initials = (session.user.email || 'O').slice(0, 1).toUpperCase();
 
   return <SafeAreaView style={st.root}>
     <StatusBar barStyle="light-content" backgroundColor={theme.bg} />
     <View style={st.shell}>
-      {desktop ? <Sidebar tab={tab} setTab={value => { setTab(value); clearEditor(); }} initials={initials} onCreate={() => openEditor()} onSignOut={signOut} /> : null}
+      {desktop && !embedded ? <Sidebar tab={tab} setTab={value => { setTab(value); clearEditor(); }} initials={initials} onCreate={() => openEditor()} onSignOut={signOut} /> : null}
       <View style={st.main}>
-        <TopBar desktop={desktop} tab={tab} initials={initials} onCreate={() => openEditor()} onSignOut={signOut} />
+        {!embedded ? <TopBar desktop={desktop} tab={tab} initials={initials} onCreate={() => openEditor()} onSignOut={signOut} /> : null}
         {tab === 'community' ? <View style={st.community}><AccountHub dark localPrompts={[]} onMessage={(message, kind) => Alert.alert(kind === 'error' ? 'Community' : 'ORYN Craft', message)} /></View>
           : editorOpen ? <Editor editing={editing} title={title} setTitle={setTitle} body={body} setBody={setBody} category={category} setCategory={setCategory} tags={tags} setTags={setTags} negative={negative} setNegative={setNegative} collection={collection} setCollection={setCollection} attachments={attachments} setAttachments={setAttachments} uploading={uploading} saving={saving} onMedia={pickImage} onFile={pickFile} onSave={saveDraft} onClose={clearEditor} />
           : <ScrollView style={st.scroll} contentContainerStyle={st.scrollContent} showsVerticalScrollIndicator={false}>
@@ -232,7 +232,7 @@ export default function CloudOnlyApp() {
                 : <View style={st.masonry}>{masonry.map((group, index) => <View key={`column-${index}`} style={st.masonryColumn}>{group.map(item => <PromptCard key={item.id} item={item} publishing={publishing === item.id} onFavorite={() => void toggleFavorite(item)} onEdit={() => openEditor(item)} onDelete={() => remove(item)} onPublish={() => void publish(item)} />)}</View>)}</View>}
               <View style={st.feedEnd}><View style={st.feedLine} /><Text style={st.feedEndText}>YOUR IDEAS ARE IN SYNC</Text><View style={st.feedLine} /></View>
             </ScrollView>}
-        {!desktop && !editorOpen ? <BottomNav tab={tab} setTab={setTab} onCreate={() => openEditor()} /> : null}
+        {!desktop && !editorOpen && !embedded ? <BottomNav tab={tab} setTab={setTab} onCreate={() => openEditor()} /> : null}
       </View>
     </View>
   </SafeAreaView>;
@@ -378,8 +378,6 @@ function EmptyState({ query, onCreate }: { query: string; onCreate: () => void }
 
 function BottomNav({ tab, setTab, onCreate }: { tab: Tab; setTab: (v: Tab) => void; onCreate: () => void }) { return <View style={st.bottomNav}><Pressable onPress={() => setTab('library')} style={st.bottomItem}><Text style={[st.bottomIcon, tab === 'library' && st.bottomIconActive]}>⌘</Text><Text style={[st.bottomLabel, tab === 'library' && st.bottomLabelActive]}>LIBRARY</Text></Pressable><Pressable onPress={onCreate} style={st.bottomCreate}><Text style={st.bottomCreateText}>＋</Text></Pressable><Pressable onPress={() => setTab('community')} style={st.bottomItem}><Text style={[st.bottomIcon, tab === 'community' && st.bottomIconActive]}>◎</Text><Text style={[st.bottomLabel, tab === 'community' && st.bottomLabelActive]}>DISCOVER</Text></Pressable></View>; }
 
-function categoryColor(category: string) { const colors: Record<string, string> = { AI: theme.violet2, Coding: theme.cyan, Business: theme.yellow, Images: theme.coral, Videos: '#FF9B72', Writing: '#A8B8FF', Marketing: '#FF88CD', Study: theme.green, Productivity: '#78F0D0', Other: '#C2C2CC' }; return colors[category] || colors.Other; }
-function categoryGlyph(category: string) { const glyphs: Record<string, string> = { AI: '✦', Coding: '</>', Business: '↗', Images: '◫', Videos: '▶', Writing: 'Aa', Marketing: '◎', Study: '◇', Productivity: '⌘', Other: '○' }; return glyphs[category] || '○'; }
 function relativeTime(value: string) { const then = new Date(value).getTime(); const diff = Math.max(0, Date.now() - then); const minutes = Math.floor(diff / 60000); if (minutes < 1) return 'UPDATED NOW'; if (minutes < 60) return `UPDATED ${minutes}M AGO`; const hours = Math.floor(minutes / 60); if (hours < 24) return `UPDATED ${hours}H AGO`; return `UPDATED ${Math.floor(hours / 24)}D AGO`; }
 
 const st = StyleSheet.create({

@@ -33,3 +33,28 @@ A creator-first visual workspace combining Pinterest-style discovery density wit
 3. Cards expose status, category, tags, media, favourite, edit, publish, and delete actions without opening a detail page.
 4. The prompt editor uses progressive sections and keeps destructive actions outside the primary completion path.
 5. Cloud state is communicated quietly rather than through intrusive banners.
+
+## One branding everywhere
+
+Web, Android and main share **one** visual identity. The tokens above are
+the single source of truth and live in code at `src/theme.ts`
+(`orynTheme`, `categoryColor`, `categoryGlyph`, `promptCategories`).
+
+- **Main / Android dashboard** (`CloudOnlyApp.tsx`) imports `orynTheme`
+  instead of defining its own colours.
+- **Web** (`WebExperience.tsx`) uses the same dark canvas, surfaces,
+  violet/cyan signals and 22px cards for the landing page, the sign-in
+  page and the signed-in dashboard shell. The web shell embeds the
+  shared dashboard (`<CloudOnlyApp embedded />`) so there is exactly
+  one workspace UI — no light-theme web wrapper around a dark app.
+- **Creator/community** (`AccountHub` dark palette) maps to the same
+  tokens.
+- The older `android` branch defines a similar but separate palette
+  (`#0D0B14` / `#191522` / `#B99BFF`). When that branch is next synced
+  to main, its palette should be replaced with `orynTheme` from
+  `src/theme.ts` — do not add new per-platform hex values.
+
+Web-specific behaviour: the public landing page contains a live
+interactive demo workspace (search, filters, create, favourite,
+publish) that mirrors the real dashboard patterns, so the first screen
+is a working product preview rather than a read-only brochure.

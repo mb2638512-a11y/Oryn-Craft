@@ -2,7 +2,7 @@ name: ORYN Craft web build
 
 on:
   push:
-    branches: [web, testing, web-responsive, firebase-auth-provider-separation]
+    branches: [web, testing, web-responsive, firebase-auth-provider-separation, premium-landing-auth]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   web:
-    name: Export and validate browser app
+    name: Export, validate and deploy browser app
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -27,7 +27,6 @@ jobs:
       - name: Install Expo web platform dependencies
         run: npx expo install react-dom react-native-web
       - name: Restore Expo SDK 56 SQLite WebAssembly asset
-        # Metro includes .wasm through metro.config.js
         run: |
           set -euo pipefail
           SQLITE_WEB_DIR=node_modules/expo-sqlite/web/wa-sqlite
@@ -50,6 +49,16 @@ jobs:
           grep -q 'Cross-Origin-Embedder-Policy: credentialless' dist-web/_headers
           grep -q 'Cross-Origin-Opener-Policy: same-origin' dist-web/_headers
           echo "Web export and hosting headers verified."
+      - name: Deploy to existing Cloudflare Pages Direct Upload project
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 2291603504d1e333918f3a1fc6d26b82
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Cloudflare Pages deploy skipped: configure repository secret CLOUDFLARE_API_TOKEN."
+            exit 0
+          fi
+          npx --yes wrangler@4 pages deploy dist-web --project-name=oryn-craft --branch=firebase-auth-provider-separation
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:

@@ -47,7 +47,21 @@ The project uses Expo SDK 56, React Native, TypeScript, Firebase JS SDK and Supa
 
 ## Architecture and release notes
 
+- [Landing and authentication UX architecture](docs/LANDING_AUTH_UX_ARCHITECTURE.md)
 - [Shared backend architecture](docs/BACKEND_ARCHITECTURE.md)
 - [Firebase-only migration and validation](docs/CLOUD_ONLY_MIGRATION.md)
 - [Supabase setup](docs/SUPABASE_SETUP.md)
 - [Legacy transfer/offline-sync status](docs/TRANSFER_MODES.md)
+
+## Web production (Cloudflare Pages)
+
+- **Project:** `oryn-craft` — https://oryn-craft.pages.dev
+- **Production branch:** `firebase-auth-provider-separation` (do not change)
+- **Web frontend:** `WebExperience.tsx` — dark premium landing with a live
+  interactive demo workspace, Firebase email/password + Google sign-in
+  (production auth preserved), and a dashboard shell that embeds the
+  shared `CloudOnlyApp`. Routes: `/` landing, `/auth` sign-in.
+- **Branding:** one design system for web, Android and main in
+  `src/theme.ts` (see `docs/PREMIUM_UI.md`).
+- Pushes to the production branch trigger the Cloudflare Pages build
+  automatically when Git integration is enabled.

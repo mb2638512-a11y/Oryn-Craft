@@ -1,0 +1,80 @@
+name: ORYN Craft Android startup smoke test
+
+on:
+  push:
+    branches: [firebase-auth-provider-separation]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oryn-android-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.1.12297006'
+      - name: Install SVG renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+      - name: Render launcher icon
+        run: rsvg-convert -w 512 -h 512 assets/oryn-brand.svg -o assets/icon.png
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Configure Android 10+ compatibility
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          const p = require('./app.json');
+          const plugin = p.expo.plugins.find(v => Array.isArray(v) && v[0] === 'expo-build-properties');
+          plugin[1].android.minSdkVersion = 29;
+          plugin[1].android.targetSdkVersion = 35;
+          fs.writeFileSync('app.json', JSON.stringify(p, null, 2));
+          NODE
+      - name: Export production Android bundle
+        run: npx expo export --platform android --output-dir dist
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Build standalone x86_64 release APK for emulator
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
+      - name: Launch app in Android emulator and capture startup crash
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            APK=android/app/build/outputs/apk/release/app-release.apk
+            test -s "$APK"
+            adb install -r "$APK"
+            adb logcat -c
+            adb shell monkey -p com.oryncraft 1
+            sleep 20
+            if ! adb shell pidof com.oryncraft >/dev/null; then
+              echo "::error::ORYN Craft process exited during startup. Capturing Android runtime logs."
+              adb logcat -d -v time | grep -E -A 10 -B 4 'FATAL EXCEPTION|AndroidRuntime|ReactNativeJS|SoLoader|UnsatisfiedLinkError|ClassNotFoundException' || true
+              exit 1
+            fi
+            if adb logcat -d -v time | grep -E 'FATAL EXCEPTION|Process: com.oryncraft.*has died'; then
+              echo "::error::Fatal startup exception detected."
+              exit 1
+            fi
+            echo "ORYN Craft stayed alive for 20 seconds after a cold launch."

@@ -15,11 +15,59 @@ type Props = {
   textStyle?: StyleProp<TextStyle>;
 };
 
-export default function GoogleSignInButton({ onError, label = 'Continue with Google', variant = 'light', style, textStyle }: Props) {
+function friendlyGoogleError(error: unknown): Error {
+  const code = typeof error === 'object' && error && 'code' in error ? String((error as {code: unknown}).code) : '';
+  const message = error instanceof Error ? error.message : String(error);
+  const known: Record<string, string> = {
+    'auth/unauthorized-domain': 'Google sign-in is blocked for this website domain. Add oryn-craft.pages.dev to Firebase Authentication → Settings → Authorized domains.',
+    'auth/operation-not-allowed': 'Google sign-in is disabled in Firebase. Enable the Google provider in Authentication → Sign-in method.',
+    'auth/popup-blocked': 'Your browser blocked the Google sign-in popup. Allow popups for this site and try again.',
+    'auth/popup-closed-by-user': 'The Google sign-in window was closed before sign-in finished.',
+    'auth/cancelled-popup-request': 'Another Google sign-in window is already open. Close it and try again.',
+    'auth/network-request-failed': 'Network connection failed during Google sign-in. Check your internet and retry.',
+    'auth/account-exists-with-different-credential': 'An account already exists with this email using another sign-in method. Sign in with that method first.',
+    'auth/invalid-api-key': 'Firebase Web API key is invalid. Check the public Firebase Web app configuration.',
+  };
+  if (/supabase|firebase-set-role|role claim|Edge Function/i.test(message)) {
+    return new Error('Google sign-in could not finish setting up your workspace. Please try again.');
+  }
+  return new Error(known[code] || `Google sign-in failed${code ? ` (${code})` : ''}: ${message}`);
+}
+
+export default function GoogleSignInButton(props: Props) {
+  const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
+  // Expo AuthSession throws during hook initialization when the platform's
+  // OAuth client ID is missing. Keep Android app startup safe until the
+  // Firebase project's Android OAuth client and signing fingerprints exist.
+  if (Platform.OS !== 'web' && !androidClientId) {
+    const dark = props.variant === 'dark';
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Google sign-in is not configured"
+        disabled
+        style={[styles.button, dark ? styles.dark : styles.light, styles.disabled, props.style]}
+      >
+        <Text style={[styles.googleMark, dark && styles.googleMarkDark]}>G</Text>
+        <Text style={[styles.text, dark && styles.textDark, props.textStyle]}>Google sign-in not configured</Text>
+      </Pressable>
+    );
+  }
+  return <ConfiguredGoogleSignInButton {...props} androidClientId={androidClientId} />;
+}
+
+function ConfiguredGoogleSignInButton({
+  onError,
+  label = 'Continue with Google',
+  variant = 'light',
+  style,
+  textStyle,
+  androidClientId,
+}: Props & { androidClientId?: string }) {
   const [busy, setBusy] = useState(false);
   const handled = useRef(false);
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    androidClientId: process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID,
+    androidClientId,
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '1098279396877-l9n51s7q0imb9a9pndh0e0p4085c81to.apps.googleusercontent.com',
     scopes: ['openid', 'profile', 'email'],
   }, { native: 'oryn-craft:/oauthredirect' });
@@ -35,7 +83,7 @@ export default function GoogleSignInButton({ onError, label = 'Continue with Goo
     handled.current = true;
     setBusy(true);
     void signInWithGoogleIdToken(idToken).catch(error => {
-      onError?.(error instanceof Error ? error : new Error(String(error)));
+      onError?.(friendlyGoogleError(error));
     }).finally(() => setBusy(false));
   }, [response, onError]);
 
@@ -50,7 +98,7 @@ export default function GoogleSignInButton({ onError, label = 'Continue with Goo
         if (Platform.OS === 'web') {
           setBusy(true);
           void signInWithGooglePopup()
-            .catch(error => onError?.(error instanceof Error ? error : new Error(String(error))))
+            .catch(error => onError?.(friendlyGoogleError(error)))
             .finally(() => setBusy(false));
         } else {
           void promptAsync();

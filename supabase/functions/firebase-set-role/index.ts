@@ -88,6 +88,10 @@ Deno.serve(async (request: Request) => {
       return json({ error: "Firebase token is invalid or expired." }, 401);
     }
 
+    if (firebaseUser.emailVerified !== true) {
+      return json({ error: "Verify your email address before enabling ORYN Craft cloud access." }, 403);
+    }
+
     const rawServiceAccount = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
     if (!rawServiceAccount) return json({ error: "Firebase Admin service account secret is not configured." }, 503);
     const serviceAccount = JSON.parse(rawServiceAccount);
